@@ -101,11 +101,13 @@ function getDeletedSet(colName: string): Set<string> {
 function markDocDirty(colName: string, docId: string, data: Record<string, any>) {
   getDirtyMap(colName).set(docId, { ...data });
   getDeletedSet(colName).delete(docId);
+  recordLocalMutation(colName);
 }
 
 function markDocDeleted(colName: string, docId: string) {
   getDirtyMap(colName).delete(docId);
   getDeletedSet(colName).add(docId);
+  recordLocalMutation(colName);
 }
 
 function getLocalCacheKey(colName: string): string {
@@ -409,9 +411,24 @@ export function broadcastAccountTermination(payload: AccountTerminationPayload) 
 // ---------------------------------------------------------------------------
 
 export async function refreshCollectionFromRemote(colName: string): Promise<boolean> {
+  // Never overwrite local memory while a local write/delete is scheduled or actively uploading
+  if (
+    pendingPersistTimers.has(colName) ||
+    persistingCollections.has(colName) ||
+    Date.now() - (lastLocalMutationAt.get(colName) || 0) < 1500
+  ) {
+    return false;
+  }
   try {
     const parsed = await downloadRemoteCollectionJson(colName);
     if (!parsed) return false;
+    if (
+      pendingPersistTimers.has(colName) ||
+      persistingCollections.has(colName) ||
+      Date.now() - (lastLocalMutationAt.get(colName) || 0) < 1500
+    ) {
+      return false;
+    }
 
     const map = getCollectionMapSync(colName);
     const dirty = getDirtyMap(colName);
@@ -564,6 +581,12 @@ async function ensureCollectionLoaded(colName: string): Promise<Map<string, Reco
 }
 
 const pendingPersistTimers = new Map<string, any>();
+const persistingCollections = new Set<string>();
+const lastLocalMutationAt = new Map<string, number>();
+
+function recordLocalMutation(colName: string) {
+  lastLocalMutationAt.set(colName, Date.now());
+}
 
 function schedulePersistCollection(colName: string) {
   const map = getCollectionMapSync(colName);
@@ -594,7 +617,7 @@ function schedulePersistCollection(colName: string) {
         new CustomEvent('hisaabflow_shop_data_changed', { detail: { collection: colName } })
       );
     }
-  }, 80);
+  }, 40);
 
   pendingPersistTimers.set(colName, timer);
 }
@@ -609,13 +632,14 @@ async function persistCollectionToSupabase(
   const committedDirty = new Map(dirty);
   const committedDeleted = new Set(deleted);
 
+  persistingCollections.add(colName);
   try {
     // 1. Fetch latest remote collection first so we NEVER overwrite changes made on another device!
     const remoteParsed = await downloadRemoteCollectionJson(colName);
     if (remoteParsed && typeof remoteParsed === 'object') {
       // Merge remote docs into our map unless they were modified or deleted locally
       for (const [docId, remoteDoc] of Object.entries(remoteParsed)) {
-        if (!committedDeleted.has(docId) && !committedDirty.has(docId) && !dirty.has(docId)) {
+        if (!committedDeleted.has(docId) && !committedDirty.has(docId) && !dirty.has(docId) && !deleted.has(docId)) {
           map.set(docId, reviveDates(remoteDoc as Record<string, any>));
         }
       }
@@ -625,10 +649,18 @@ async function persistCollectionToSupabase(
           map.set(docId, reviveDates(dirtyDoc));
         }
       }
+      for (const [docId, dirtyDoc] of dirty.entries()) {
+        if (!deleted.has(docId)) {
+          map.set(docId, reviveDates(dirtyDoc));
+        }
+      }
       for (const docId of committedDeleted.values()) {
         if (!dirty.has(docId)) {
           map.delete(docId);
         }
+      }
+      for (const docId of deleted.values()) {
+        map.delete(docId);
       }
       saveLocalCache(colName, map);
     }
@@ -651,14 +683,6 @@ async function persistCollectionToSupabase(
       }
     }
 
-    // Clear the dirty/deleted entries that were included in this persist
-    for (const [docId] of committedDirty.entries()) {
-      dirty.delete(docId);
-    }
-    for (const docId of committedDeleted.values()) {
-      deleted.delete(docId);
-    }
-
     // 2. Upload merged master collection JSON to Supabase Storage (`_db/{colName}.json`)
     const serializedMaster = JSON.stringify(plainObj, null, 2);
     lastRemoteJsonHash.set(colName, JSON.stringify(plainObj));
@@ -672,6 +696,16 @@ async function persistCollectionToSupabase(
         contentType: 'application/json',
         cacheControl: '0',
       });
+
+    // Clear the dirty/deleted entries ONLY AFTER upload succeeds so a concurrent poll never reverts local state!
+    for (const [docId, committedVal] of committedDirty.entries()) {
+      if (dirty.get(docId) === committedVal) {
+        dirty.delete(docId);
+      }
+    }
+    for (const docId of committedDeleted.values()) {
+      deleted.delete(docId);
+    }
 
     // Notify all other connected devices that remote storage is updated
     broadcastCollectionPersisted(colName);
@@ -718,6 +752,8 @@ async function persistCollectionToSupabase(
     }
   } catch (err) {
     console.warn(`Supabase persist notice for ${colName}:`, err);
+  } finally {
+    persistingCollections.delete(colName);
   }
 }
 

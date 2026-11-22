@@ -318,6 +318,15 @@ export default function MobilesStockPage() {
 
       await batch.commit();
 
+      // Immediately reflect the stock reduction in local state for 0ms UI feedback
+      setMobiles((prev) =>
+        prev.map((m) =>
+          m.id === singleSellModal.id
+            ? { ...m, quantity: Math.max(0, (Number(m.quantity) || 1) - 1) }
+            : m
+        )
+      );
+
       if (singleSellModal.paymentMethod === 'Udhar') {
         const khataName = khataCustomers.find(c => c.id === singleSelectedKhataId)?.name;
         success(`Rs. ${sellPrice.toLocaleString()} added to ${khataName}'s Khata`);
@@ -637,6 +646,15 @@ export default function MobilesStockPage() {
       }
 
       await batch.commit();
+
+      // Immediately reflect the multi-sale stock reduction in local state for 0ms UI feedback
+      setMobiles((prev) =>
+        prev.map((m) =>
+          qtyMap[m.id]
+            ? { ...m, quantity: Math.max(0, (Number(m.quantity) || 0) - qtyMap[m.id]) }
+            : m
+        )
+      );
 
       if (multiPaymentMethod === 'Udhar') {
         const khataName = khataCustomers.find(c => c.id === multiSelectedKhataId)?.name;

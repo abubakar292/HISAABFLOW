@@ -264,7 +264,7 @@ export default function CustomerLedgerPage() {
     let running = 0;
     const batch = writeBatch(db);
 
-    chronological.forEach((tx) => {
+    const withBalances = chronological.map((tx) => {
       const amt = Number(tx.amount) || 0;
       if (tx.transactionType === 'udhar') {
         running += amt;
@@ -274,12 +274,26 @@ export default function CustomerLedgerPage() {
       batch.update(doc(db, 'khataTransactions', tx.id), {
         runningBalance: running,
       });
+      return {
+        ...tx,
+        runningBalance: running,
+      };
     });
 
     batch.update(doc(db, 'khata', id), {
       totalBalance: running,
       updatedAt: serverTimestamp(),
     });
+
+    // Instant 0ms local state update so UI reflects edit/delete immediately
+    const newestFirst = [...withBalances].sort((a, b) => {
+      const dayA = getTxDayStr(a);
+      const dayB = getTxDayStr(b);
+      if (dayA !== dayB) return dayB.localeCompare(dayA);
+      return getTxCreatedMs(b) - getTxCreatedMs(a);
+    });
+    setTransactions(newestFirst);
+    setCustomer((prev: any) => (prev ? { ...prev, totalBalance: running } : prev));
 
     await batch.commit();
   };
@@ -335,7 +349,7 @@ export default function CustomerLedgerPage() {
       let running = 0;
       const batch = writeBatch(db);
 
-      chronological.forEach((tx) => {
+      const withBalances = chronological.map((tx) => {
         const txAmt = Number(tx.amount) || 0;
         if (tx.transactionType === 'udhar') {
           running += txAmt;
@@ -353,12 +367,26 @@ export default function CustomerLedgerPage() {
             runningBalance: running,
           });
         }
+        return {
+          ...tx,
+          runningBalance: running,
+        };
       });
 
       batch.update(doc(db, 'khata', id), {
         totalBalance: running,
         updatedAt: serverTimestamp(),
       });
+
+      // Instant 0ms local state update so UI reflects new transaction immediately
+      const newestFirst = [...withBalances].sort((a, b) => {
+        const dayA = getTxDayStr(a);
+        const dayB = getTxDayStr(b);
+        if (dayA !== dayB) return dayB.localeCompare(dayA);
+        return getTxCreatedMs(b) - getTxCreatedMs(a);
+      });
+      setTransactions(newestFirst);
+      setCustomer((prev: any) => (prev ? { ...prev, totalBalance: running } : prev));
 
       await batch.commit();
 
@@ -682,14 +710,14 @@ export default function CustomerLedgerPage() {
         </div>
 
         {/* Sub-metrics Row: Total Credit Given vs Total Payment Received */}
-        <div className="grid grid-cols-2 divide-x divide-gray-100 bg-white">
-          <div className="p-3.5 sm:p-4 flex items-center justify-between gap-2 min-w-0">
-            <div className="min-w-0">
+        <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-gray-100 bg-white">
+          <div className="p-3.5 sm:p-4 flex items-center justify-between gap-3 min-w-0">
+            <div className="min-w-0 flex-1">
               <span className="text-[11px] font-semibold text-gray-500 block">
                 Total Credit Given (Udhar)
               </span>
               <span
-                className="text-sm sm:text-lg font-black text-rose-600 tabular-nums block mt-0.5 truncate"
+                className="text-base sm:text-lg font-black text-rose-600 tabular-nums block mt-0.5 break-words"
                 style={{ fontFamily: 'Sora, sans-serif' }}
               >
                 + Rs. {totalCreditGiven.toLocaleString('en-PK')}
@@ -700,13 +728,13 @@ export default function CustomerLedgerPage() {
             </div>
           </div>
 
-          <div className="p-3.5 sm:p-4 flex items-center justify-between gap-2 min-w-0">
-            <div className="min-w-0">
+          <div className="p-3.5 sm:p-4 flex items-center justify-between gap-3 min-w-0">
+            <div className="min-w-0 flex-1">
               <span className="text-[11px] font-semibold text-gray-500 block">
                 Total Received (Wasooli)
               </span>
               <span
-                className="text-sm sm:text-lg font-black text-emerald-700 tabular-nums block mt-0.5 truncate"
+                className="text-base sm:text-lg font-black text-emerald-700 tabular-nums block mt-0.5 break-words"
                 style={{ fontFamily: 'Sora, sans-serif' }}
               >
                 - Rs. {totalPaymentReceived.toLocaleString('en-PK')}
@@ -1168,8 +1196,8 @@ export default function CustomerLedgerPage() {
               {customer?.name?.slice(0, 1)?.toUpperCase() || 'C'}
             </div>
             <div className="min-w-0 flex-1">
-              <h4 className="font-extrabold text-sm text-gray-900 truncate">{customer?.name}</h4>
-              <p className="text-xs text-purple-900/80 font-medium truncate">
+              <h4 className="font-extrabold text-sm text-gray-900 break-words">{customer?.name}</h4>
+              <p className="text-xs text-purple-900/80 font-medium break-words">
                 Current Total Balance:{' '}
                 <span className="font-bold tabular-nums">
                   Rs. {computedTotalBalance.toLocaleString('en-PK')}
@@ -1208,7 +1236,7 @@ export default function CustomerLedgerPage() {
           </div>
 
           {/* Date Range Inputs */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">
                 Starting Date *
@@ -1254,7 +1282,7 @@ export default function CustomerLedgerPage() {
           {/* ── THE 2 BOXES: GIVEN AND GOT ── */}
           {reportHasCalculated && (
             <div className="space-y-3 pt-2 border-t border-gray-100 animate-in fade-in duration-200">
-              <div className="flex items-center justify-between text-xs text-gray-500 font-medium">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500 font-medium">
                 <span>
                   Period:{' '}
                   <strong>
@@ -1265,54 +1293,59 @@ export default function CustomerLedgerPage() {
                     {reportEndDate ? formatDateSafe(reportEndDate, 'dd MMM yyyy') : 'Today'}
                   </strong>
                 </span>
-                <span className="text-[11px] bg-purple-50 text-[#522D60] font-bold px-2 py-0.5 rounded-full border border-purple-100">
+                <span className="text-[11px] bg-purple-50 text-[#522D60] font-bold px-2.5 py-0.5 rounded-full border border-purple-100 shrink-0">
                   {reportFilteredTxs.length} Transactions
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* GIVEN BOX */}
-                <div className="p-3.5 rounded-2xl bg-rose-50/90 border border-rose-200 text-rose-800 flex flex-col justify-between shadow-xs">
-                  <div>
-                    <span className="text-[11px] font-bold text-rose-600 block">
-                      Given (Udhar)
-                    </span>
+                <div className="p-4 rounded-2xl bg-rose-50/90 border border-rose-200 text-rose-800 flex flex-col justify-between shadow-xs min-w-0">
+                  <div className="min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-rose-600 block">
+                        Total Credit Given (Udhar)
+                      </span>
+                      <span className="text-[10px] text-rose-600 bg-rose-100/80 px-2 py-0.5 rounded-md font-bold shrink-0">
+                        {reportFilteredTxs.filter((t) => t.transactionType === 'udhar').length}{' '}
+                        entries
+                      </span>
+                    </div>
                     <p
-                      className="text-lg sm:text-2xl font-black text-rose-700 mt-1 tracking-tight tabular-nums truncate"
+                      className="text-xl sm:text-2xl font-black text-rose-700 mt-1.5 tracking-tight tabular-nums break-words"
                       style={{ fontFamily: 'Sora, sans-serif' }}
                     >
                       Rs. {reportTotalGiven.toLocaleString('en-PK')}
                     </p>
                   </div>
-                  <span className="text-[10px] text-rose-500 font-semibold mt-1">
-                    {reportFilteredTxs.filter((t) => t.transactionType === 'udhar').length} entries
-                  </span>
                 </div>
 
                 {/* GOT BOX */}
-                <div className="p-3.5 rounded-2xl bg-emerald-50/90 border border-emerald-200 text-emerald-800 flex flex-col justify-between shadow-xs">
-                  <div>
-                    <span className="text-[11px] font-bold text-emerald-600 block">
-                      Received (Wasooli)
-                    </span>
+                <div className="p-4 rounded-2xl bg-emerald-50/90 border border-emerald-200 text-emerald-800 flex flex-col justify-between shadow-xs min-w-0">
+                  <div className="min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-emerald-700 block">
+                        Total Received (Wasooli)
+                      </span>
+                      <span className="text-[10px] text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-md font-bold shrink-0">
+                        {reportFilteredTxs.filter((t) => t.transactionType === 'wasooli').length}{' '}
+                        entries
+                      </span>
+                    </div>
                     <p
-                      className="text-lg sm:text-2xl font-black text-emerald-700 mt-1 tracking-tight tabular-nums truncate"
+                      className="text-xl sm:text-2xl font-black text-emerald-700 mt-1.5 tracking-tight tabular-nums break-words"
                       style={{ fontFamily: 'Sora, sans-serif' }}
                     >
                       Rs. {reportTotalGot.toLocaleString('en-PK')}
                     </p>
                   </div>
-                  <span className="text-[10px] text-emerald-600 font-semibold mt-1">
-                    {reportFilteredTxs.filter((t) => t.transactionType === 'wasooli').length}{' '}
-                    entries
-                  </span>
                 </div>
               </div>
 
               {/* Net Period Difference Summary */}
-              <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-between text-xs">
+              <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs">
                 <span className="text-gray-600 font-semibold">Net Period Change:</span>
-                <span className="font-extrabold text-gray-900 tabular-nums">
+                <span className="font-extrabold text-gray-900 tabular-nums break-words">
                   Rs. {Math.abs(reportTotalGiven - reportTotalGot).toLocaleString('en-PK')}{' '}
                   <span
                     className={
