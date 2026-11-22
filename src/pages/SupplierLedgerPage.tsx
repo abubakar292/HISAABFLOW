@@ -284,7 +284,7 @@ export default function SupplierLedgerPage() {
           }
         }
 
-        if (chronological.length > 0 && Number(supplier.totalBalance) !== running) {
+        if (Number(supplier.totalBalance || 0) !== running) {
           batch.update(doc(db, 'suppliers', id), {
             totalBalance: running,
             updatedAt: serverTimestamp(),

@@ -79,6 +79,58 @@ export default function KhataPage() {
     return unsub;
   }, [user, currentShopId]);
 
+  // Self-heal customer balances on the Khata list so any customer with 0 transactions has totalBalance = 0
+  useEffect(() => {
+    if (!user || !currentShopId || customers.length === 0) return;
+
+    let cancelled = false;
+    const reconcileBalances = async () => {
+      try {
+        const txSnap = await getDocs(collection(db, 'khataTransactions'));
+        if (cancelled) return;
+
+        const txsByKhataId = new Map<string, any[]>();
+        txSnap.forEach((d) => {
+          const data = d.data();
+          const kId = data.khataId;
+          if (!kId) return;
+          if (!txsByKhataId.has(kId)) txsByKhataId.set(kId, []);
+          txsByKhataId.get(kId)!.push({ id: d.id, ...data });
+        });
+
+        const batch = writeBatch(db);
+        let hasChanges = false;
+
+        for (const cust of customers) {
+          const custTxs = txsByKhataId.get(cust.id) || [];
+          const computedBal = custTxs.reduce((acc, tx) => {
+            const amt = Number(tx.amount) || 0;
+            return tx.transactionType === 'udhar' ? acc + amt : acc - amt;
+          }, 0);
+
+          if (Number(cust.totalBalance || 0) !== computedBal) {
+            batch.update(doc(db, 'khata', cust.id), {
+              totalBalance: computedBal,
+              updatedAt: serverTimestamp(),
+            });
+            hasChanges = true;
+          }
+        }
+
+        if (hasChanges && !cancelled) {
+          await batch.commit();
+        }
+      } catch (err) {
+        console.warn('Khata balance reconciliation notice:', err);
+      }
+    };
+
+    reconcileBalances();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, currentShopId, customers.length]);
+
   const fetchCustomers = async () => {
     if (!user || !currentShopId) return;
     setLoading(true);
