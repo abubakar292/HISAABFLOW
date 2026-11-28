@@ -27,6 +27,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const { signIn, signUp, signInGoogle } = useAuth();
@@ -67,11 +68,14 @@ export default function LoginPage() {
 
   const handleGoogleSignIn = async () => {
     setError(null);
+    setGoogleLoading(true);
     try {
       const signedInEmail = await signInGoogle();
       handlePostLoginRedirect(signedInEmail || (window as any)._lastGoogleEmail || '');
     } catch (err: any) {
       setError(errorMessages[err.code] || err.message || 'Google sign-in failed.');
+    } finally {
+      setGoogleLoading(false);
     }
   };
 
@@ -207,6 +211,7 @@ export default function LoginPage() {
                 className="w-full bg-[#522D60] hover:bg-[#42244D] text-white border-none shadow-md cursor-pointer font-bold py-2.5 rounded-xl"
                 size="lg"
                 isLoading={loading}
+                disabled={loading || googleLoading}
               >
                 {isLogin ? 'Sign In to Workspace' : 'Create Account'}
               </Button>
@@ -221,7 +226,8 @@ export default function LoginPage() {
 
           <button
             type="button"
-            className="w-full mt-4 flex items-center justify-center gap-3 py-2.5 px-4 bg-white border border-gray-200 rounded-xl text-xs font-bold text-gray-700 hover:bg-gray-50 transition-colors shadow-2xs cursor-pointer active:scale-[0.99]"
+            disabled={loading || googleLoading}
+            className="w-full mt-4 flex items-center justify-center gap-3 py-2.5 px-4 bg-white border border-gray-200 rounded-xl text-xs font-bold text-gray-700 hover:bg-gray-50 transition-colors shadow-2xs cursor-pointer active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed"
             onClick={handleGoogleSignIn}
           >
             <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
@@ -242,7 +248,11 @@ export default function LoginPage() {
                 fill="#EA4335"
               />
             </svg>
-            Continue with Google
+            {googleLoading
+              ? 'Connecting to Google...'
+              : isLogin
+              ? 'Continue with Google'
+              : 'Sign up with Google'}
           </button>
         </div>
       </motion.div>

@@ -65,6 +65,13 @@ function AppBootstrap({ children }: { children: React.ReactNode }) {
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
 
   useEffect(() => {
+    document.documentElement.classList.remove('dark');
+    document.body?.classList.remove('dark');
+    document.documentElement.style.colorScheme = 'light';
+    try {
+      localStorage.removeItem('hisaabflow_theme');
+    } catch {}
+
     // 3-4 full rotations of loader (1.4s per rotation = ~2.8s)
     const spinTimer = setTimeout(() => {
       setMinSpinsCompleted(true);

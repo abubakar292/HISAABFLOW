@@ -30,6 +30,7 @@ import {
   Clock,
   CheckCircle2,
   Phone,
+  Calendar,
 } from 'lucide-react';
 import {
   format,
@@ -37,6 +38,9 @@ import {
   startOfMonth,
   endOfMonth,
   subMonths,
+  addDays,
+  addMonths,
+  differenceInCalendarDays,
 } from 'date-fns';
 import { parseDateSafe, formatDateSafe } from '../utils/dateUtils';
 import { Input } from '../components/ui/Input';
@@ -48,6 +52,7 @@ import { isDocForShop } from '../utils/multiTenantService';
 import {
   getWhatsAppKhataUrl,
   getWhatsAppTransactionUrl,
+  getWhatsAppDueReminderUrl,
   convertShopNameToUrdu,
   convertTextToUrdu,
 } from '../config/shopConfig';
@@ -66,6 +71,36 @@ const getTxCreatedMs = (tx: any): number => {
   if (c) return c.getTime();
   const d = parseDateSafe(tx.date);
   return d ? d.getTime() : 0;
+};
+
+/**
+ * Computes the customer's active Promise / Due Date from their Udhar transactions.
+ * Smart Auto-Settlement Rule: If finalTotalBalance <= 0, the customer owes nothing,
+ * so any past promise date is automatically settled ('').
+ */
+const computeActiveNextDueDate = (txList: any[], finalTotalBalance: number): string => {
+  if (finalTotalBalance <= 0 || !txList || txList.length === 0) {
+    return '';
+  }
+  const chronological = [...txList].sort((a, b) => {
+    const dayA = getTxDayStr(a);
+    const dayB = getTxDayStr(b);
+    if (dayA !== dayB) return dayA.localeCompare(dayB);
+    return getTxCreatedMs(a) - getTxCreatedMs(b);
+  });
+
+  let latestPromisedDueDate = '';
+  for (const tx of chronological) {
+    if (
+      tx.transactionType === 'udhar' &&
+      tx.dueDate &&
+      typeof tx.dueDate === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(tx.dueDate.trim())
+    ) {
+      latestPromisedDueDate = tx.dueDate.trim();
+    }
+  }
+  return latestPromisedDueDate;
 };
 
 export default function CustomerLedgerPage() {
@@ -100,6 +135,7 @@ export default function CustomerLedgerPage() {
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+  const [dueDate, setDueDate] = useState('');
   const [isAddingTx, setIsAddingTx] = useState(false);
   const isAddingTxRef = useRef(false);
 
@@ -109,6 +145,7 @@ export default function CustomerLedgerPage() {
   const [editTxAmount, setEditTxAmount] = useState('');
   const [editTxDescription, setEditTxDescription] = useState('');
   const [editTxDate, setEditTxDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+  const [editTxDueDate, setEditTxDueDate] = useState('');
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const isSavingEditRef = useRef(false);
 
@@ -231,9 +268,14 @@ export default function CustomerLedgerPage() {
           }
         }
 
-        if (Number(customer.totalBalance || 0) !== running) {
+        const expectedNextDue = computeActiveNextDueDate(chronological, running);
+        if (
+          Number(customer.totalBalance || 0) !== running ||
+          (customer.nextDueDate || '') !== expectedNextDue
+        ) {
           batch.update(doc(db, 'khata', id), {
             totalBalance: running,
+            nextDueDate: expectedNextDue,
             updatedAt: serverTimestamp(),
           });
           hasChanges = true;
@@ -280,8 +322,11 @@ export default function CustomerLedgerPage() {
       };
     });
 
+    const nextDueDate = computeActiveNextDueDate(withBalances, running);
+
     batch.update(doc(db, 'khata', id), {
       totalBalance: running,
+      nextDueDate,
       updatedAt: serverTimestamp(),
     });
 
@@ -293,9 +338,31 @@ export default function CustomerLedgerPage() {
       return getTxCreatedMs(b) - getTxCreatedMs(a);
     });
     setTransactions(newestFirst);
-    setCustomer((prev: any) => (prev ? { ...prev, totalBalance: running } : prev));
+    setCustomer((prev: any) =>
+      prev ? { ...prev, totalBalance: running, nextDueDate } : prev
+    );
 
     await batch.commit();
+  };
+
+  const applyQuickDueDatePreset = (
+    preset: 'tomorrow' | '3d' | '7d' | '15d' | '1m' | 'clear',
+    setter: (val: string) => void
+  ) => {
+    const now = new Date();
+    if (preset === 'clear') {
+      setter('');
+    } else if (preset === 'tomorrow') {
+      setter(format(addDays(now, 1), 'yyyy-MM-dd'));
+    } else if (preset === '3d') {
+      setter(format(addDays(now, 3), 'yyyy-MM-dd'));
+    } else if (preset === '7d') {
+      setter(format(addDays(now, 7), 'yyyy-MM-dd'));
+    } else if (preset === '15d') {
+      setter(format(addDays(now, 15), 'yyyy-MM-dd'));
+    } else if (preset === '1m') {
+      setter(format(addMonths(now, 1), 'yyyy-MM-dd'));
+    }
   };
 
   const handleTransaction = async (e: React.FormEvent) => {
@@ -319,6 +386,7 @@ export default function CustomerLedgerPage() {
         now.getMilliseconds()
       );
       const canonicalDateStr = format(safeTxDate, 'yyyy-MM-dd');
+      const cleanDueDate = txModalType === 'udhar' ? dueDate.trim() : '';
 
       const docRef = doc(collection(db, 'khataTransactions'));
       const newTxObj = {
@@ -335,6 +403,7 @@ export default function CustomerLedgerPage() {
         date: safeTxDate,
         dateStr: canonicalDateStr,
         saleDate: canonicalDateStr,
+        dueDate: cleanDueDate,
         createdAt: now,
       };
 
@@ -373,8 +442,11 @@ export default function CustomerLedgerPage() {
         };
       });
 
+      const nextDueDate = computeActiveNextDueDate(withBalances, running);
+
       batch.update(doc(db, 'khata', id), {
         totalBalance: running,
+        nextDueDate,
         updatedAt: serverTimestamp(),
       });
 
@@ -386,7 +458,9 @@ export default function CustomerLedgerPage() {
         return getTxCreatedMs(b) - getTxCreatedMs(a);
       });
       setTransactions(newestFirst);
-      setCustomer((prev: any) => (prev ? { ...prev, totalBalance: running } : prev));
+      setCustomer((prev: any) =>
+        prev ? { ...prev, totalBalance: running, nextDueDate } : prev
+      );
 
       await batch.commit();
 
@@ -394,6 +468,7 @@ export default function CustomerLedgerPage() {
       setAmount('');
       setDescription('');
       setDate(format(new Date(), 'yyyy-MM-dd'));
+      setDueDate('');
       success('Transaction recorded');
     } catch (err: any) {
       console.error(err);
@@ -411,6 +486,7 @@ export default function CustomerLedgerPage() {
     setEditTxAmount(String(tx.amount || ''));
     setEditTxDescription(tx.description || '');
     setEditTxDate(getTxDayStr(tx));
+    setEditTxDueDate(tx.dueDate || '');
   };
 
   // Save Edited Transaction & Recalculate All Running Balances
@@ -427,6 +503,7 @@ export default function CustomerLedgerPage() {
     try {
       const safeEditDate = parseDateSafe(editTxDate) || new Date();
       const canonicalStr = format(safeEditDate, 'yyyy-MM-dd');
+      const cleanEditDueDate = editTxType === 'udhar' ? editTxDueDate.trim() : '';
 
       const txRef = doc(db, 'khataTransactions', txToEdit.id);
       await updateDoc(txRef, {
@@ -436,6 +513,7 @@ export default function CustomerLedgerPage() {
         date: safeEditDate,
         dateStr: canonicalStr,
         saleDate: canonicalStr,
+        dueDate: cleanEditDueDate,
         updatedAt: serverTimestamp(),
       });
 
@@ -449,6 +527,7 @@ export default function CustomerLedgerPage() {
               date: safeEditDate,
               dateStr: canonicalStr,
               saleDate: canonicalStr,
+              dueDate: cleanEditDueDate,
             }
           : t
       );
@@ -567,6 +646,21 @@ export default function CustomerLedgerPage() {
 
   const computedTotalBalance =
     transactions.length === 0 ? 0 : totalCreditGiven - totalPaymentReceived;
+
+  const todayStr = format(new Date(), 'yyyy-MM-dd');
+  const activeNextDueDate =
+    computedTotalBalance > 0
+      ? computeActiveNextDueDate(transactions, computedTotalBalance) || customer?.nextDueDate || ''
+      : '';
+  const isDueToday = Boolean(activeNextDueDate && activeNextDueDate === todayStr);
+  const isOverdue = Boolean(activeNextDueDate && activeNextDueDate < todayStr);
+  const overdueDaysCount =
+    isOverdue && activeNextDueDate
+      ? Math.max(
+          1,
+          differenceInCalendarDays(new Date(), parseDateSafe(activeNextDueDate) || new Date())
+        )
+      : 0;
 
   const filteredTransactions = transactions;
 
@@ -709,6 +803,58 @@ export default function CustomerLedgerPage() {
           </div>
         </div>
 
+        {/* Active Promise / Due Date Banner (Only shown when balance > 0 and a Promise Due Date is set) */}
+        {computedTotalBalance > 0 && activeNextDueDate && (
+          <div
+            className={`px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 text-xs ${
+              isOverdue
+                ? 'bg-rose-50 border-rose-200 text-rose-800'
+                : isDueToday
+                ? 'bg-amber-50 border-amber-200 text-amber-900'
+                : 'bg-[#FAF5FC] border-purple-100 text-[#522D60]'
+            }`}
+          >
+            <div className="flex items-center gap-2 font-bold">
+              <Calendar className="w-4 h-4 shrink-0" />
+              <span>
+                {isOverdue
+                  ? `Payment Overdue by ${overdueDaysCount} ${
+                      overdueDaysCount === 1 ? 'day' : 'days'
+                    } · Promised: ${formatDateSafe(activeNextDueDate, 'dd MMM yyyy')}`
+                  : isDueToday
+                  ? `Payment Due Today · Promised: ${formatDateSafe(
+                      activeNextDueDate,
+                      'dd MMM yyyy'
+                    )}`
+                  : `Promised Collection Date: ${formatDateSafe(
+                      activeNextDueDate,
+                      'dd MMM yyyy'
+                    )}`}
+              </span>
+            </div>
+
+            {customer.phone && (
+              <a
+                href={getWhatsAppDueReminderUrl(
+                  customer.phone,
+                  customer.name,
+                  computedTotalBalance,
+                  formatDateSafe(activeNextDueDate, 'dd MMM yyyy'),
+                  isOverdue,
+                  overdueDaysCount,
+                  shopProfile?.shopName
+                )}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition-colors shadow-2xs"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>Send Due Reminder</span>
+              </a>
+            )}
+          </div>
+        )}
+
         {/* Sub-metrics Row: Total Credit Given vs Total Payment Received */}
         <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-gray-100 bg-white">
           <div className="p-3.5 sm:p-4 flex items-center justify-between gap-3 min-w-0">
@@ -751,7 +897,10 @@ export default function CustomerLedgerPage() {
       <div className="grid grid-cols-2 gap-3">
         <button
           type="button"
-          onClick={() => setTxModalType('udhar')}
+          onClick={() => {
+            setDueDate('');
+            setTxModalType('udhar');
+          }}
           className="min-h-[46px] py-3 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-all active:scale-98 cursor-pointer"
         >
           <ArrowUpRight className="w-4 h-4 shrink-0 stroke-[2.5]" />
@@ -842,6 +991,29 @@ export default function CustomerLedgerPage() {
                           </span>
                         </div>
 
+                        {isUdhar && tx.dueDate && (
+                          <div className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold tabular-nums">
+                            <Calendar className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                            {computedTotalBalance <= 0 ? (
+                              <span className="text-gray-500">
+                                Promised: {formatDateSafe(tx.dueDate, 'dd MMM yyyy')} · Settled
+                              </span>
+                            ) : tx.dueDate < todayStr ? (
+                              <span className="text-rose-600 font-bold">
+                                Promised: {formatDateSafe(tx.dueDate, 'dd MMM yyyy')} · Overdue
+                              </span>
+                            ) : tx.dueDate === todayStr ? (
+                              <span className="text-amber-700 font-bold">
+                                Promised: {formatDateSafe(tx.dueDate, 'dd MMM yyyy')} · Due Today
+                              </span>
+                            ) : (
+                              <span className="text-[#522D60]">
+                                Promised: {formatDateSafe(tx.dueDate, 'dd MMM yyyy')}
+                              </span>
+                            )}
+                          </div>
+                        )}
+
                         {tx.description && (
                           <p className="mt-2 px-3 py-2 rounded-xl bg-gray-50 border border-gray-200/70 text-xs text-gray-800 font-medium break-words">
                             {tx.description}
@@ -881,7 +1053,8 @@ export default function CustomerLedgerPage() {
                           tx.description,
                           tx.runningBalance,
                           formatDateSafe(tx.date, 'dd MMM yyyy'),
-                          shopProfile.shopName
+                          shopProfile.shopName,
+                          tx.dueDate ? formatDateSafe(tx.dueDate, 'dd MMM yyyy') : undefined
                         )}
                         target="_blank"
                         rel="noreferrer"
@@ -948,7 +1121,7 @@ export default function CustomerLedgerPage() {
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-0 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 z-50 w-full sm:max-w-md bg-white sm:rounded-2xl shadow-2xl flex flex-col"
+              className="fixed inset-0 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 z-50 w-full sm:max-w-md bg-white sm:rounded-2xl shadow-2xl flex flex-col max-h-[92vh] overflow-y-auto"
             >
               <div className="flex items-center justify-between p-4 border-b border-gray-100">
                 <h3 className="text-lg font-bold text-gray-900">
@@ -975,6 +1148,54 @@ export default function CustomerLedgerPage() {
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
                   />
+
+                  {/* Optional Promise / Due Date with Quick Presets (Only for Udhar) */}
+                  {txModalType === 'udhar' && (
+                    <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-200 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
+                          <Calendar className="w-3.5 h-3.5 text-[#522D60]" />
+                          <span>Promise / Due Date (Optional)</span>
+                        </label>
+                        {dueDate && (
+                          <button
+                            type="button"
+                            onClick={() => setDueDate('')}
+                            className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-5 gap-1.5">
+                        {[
+                          { id: 'tomorrow', label: 'Tomorrow' },
+                          { id: '3d', label: '+3 Days' },
+                          { id: '7d', label: '+7 Days' },
+                          { id: '15d', label: '+15 Days' },
+                          { id: '1m', label: '+1 Month' },
+                        ].map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => applyQuickDueDatePreset(p.id as any, setDueDate)}
+                            className="py-1.5 px-1 rounded-lg text-[11px] font-bold bg-white hover:bg-[#FAF5FC] text-gray-700 hover:text-[#522D60] border border-gray-200 hover:border-[#522D60]/30 transition-colors cursor-pointer"
+                          >
+                            {p.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <input
+                        type="date"
+                        value={dueDate}
+                        onChange={(e) => setDueDate(e.target.value)}
+                        className="w-full h-[40px] rounded-xl border border-gray-200 bg-white px-3 text-xs font-medium text-gray-900 outline-none focus:border-[#522D60]"
+                      />
+                    </div>
+                  )}
+
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-1 ml-1">
                       Description (Optional)
@@ -1044,6 +1265,53 @@ export default function CustomerLedgerPage() {
               value={editTxDate}
               onChange={(e) => setEditTxDate(e.target.value)}
             />
+
+            {editTxType === 'udhar' && (
+              <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-200 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-[#522D60]" />
+                    <span>Promise / Due Date (Optional)</span>
+                  </label>
+                  {editTxDueDate && (
+                    <button
+                      type="button"
+                      onClick={() => setEditTxDueDate('')}
+                      className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-5 gap-1.5">
+                  {[
+                    { id: 'tomorrow', label: 'Tomorrow' },
+                    { id: '3d', label: '+3 Days' },
+                    { id: '7d', label: '+7 Days' },
+                    { id: '15d', label: '+15 Days' },
+                    { id: '1m', label: '+1 Month' },
+                  ].map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => applyQuickDueDatePreset(p.id as any, setEditTxDueDate)}
+                      className="py-1.5 px-1 rounded-lg text-[11px] font-bold bg-white hover:bg-[#FAF5FC] text-gray-700 hover:text-[#522D60] border border-gray-200 hover:border-[#522D60]/30 transition-colors cursor-pointer"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+
+                <input
+                  type="date"
+                  value={editTxDueDate}
+                  onChange={(e) => setEditTxDueDate(e.target.value)}
+                  className="w-full h-[40px] rounded-xl border border-gray-200 bg-white px-3 text-xs font-medium text-gray-900 outline-none focus:border-[#522D60]"
+                />
+              </div>
+            )}
+
             <div>
               <label className="block text-xs font-medium text-gray-500 mb-1 ml-1">
                 Description (Optional)

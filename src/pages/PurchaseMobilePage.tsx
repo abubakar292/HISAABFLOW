@@ -1,8 +1,7 @@
 import React, { useEffect, useState, useRef } from "react";
-import { collection, query, orderBy, where, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { Button } from '../components/ui/Button';
-import { Input } from '../components/ui/Input';
 import { Select } from '../components/ui/Select';
 import { Modal } from '../components/ui/Modal';
 import { SearchBar } from '../components/ui/SearchBar';
@@ -11,10 +10,19 @@ import { useToast } from '../contexts/ToastContext';
 import { useConfirm } from '../contexts/ConfirmContext';
 import { useAuth } from '../contexts/AuthContext';
 import { isDocForShop } from '../utils/multiTenantService';
-import { Edit, Trash2, Smartphone, QrCode } from 'lucide-react';
+import {
+  Edit,
+  Trash2,
+  Smartphone,
+  QrCode,
+  User,
+  Phone,
+  CreditCard,
+} from 'lucide-react';
 import { format } from 'date-fns';
 import { parseDateSafe, formatDateSafe } from '../utils/dateUtils';
 import { BarcodeScanner } from '../components/BarcodeScanner';
+import { formatCnicNumber } from '../config/shopConfig';
 
 const COMPANIES = [
   { value: 'Samsung', label: 'Samsung' },
@@ -75,7 +83,10 @@ export default function PurchaseMobilePage() {
     registerPageNo: '',
     imei1: '',
     imei2: '',
-    notes: ''
+    notes: '',
+    sellerName: '',
+    sellerPhone: '',
+    sellerCnic: '',
   });
 
   const { success, error } = useToast();
@@ -168,9 +179,16 @@ export default function PurchaseMobilePage() {
   const filteredMobiles = mobiles.filter(m => {
     const comp = m.company || m.brand || '';
     const regNo = (m.registerPageNo || '').toString();
-    const matchesSearch = (m.modelName && m.modelName.toLowerCase().includes(search.toLowerCase())) || 
-                          comp.toLowerCase().includes(search.toLowerCase()) ||
-                          regNo.toLowerCase().includes(search.toLowerCase()) ||
+    const sName = (m.sellerName || '').toLowerCase();
+    const sPhone = (m.sellerPhone || '').toLowerCase();
+    const sCnic = (m.sellerCnic || '').toLowerCase();
+    const qLower = search.toLowerCase();
+    const matchesSearch = (m.modelName && m.modelName.toLowerCase().includes(qLower)) || 
+                          comp.toLowerCase().includes(qLower) ||
+                          regNo.toLowerCase().includes(qLower) ||
+                          sName.includes(qLower) ||
+                          sPhone.includes(qLower) ||
+                          sCnic.includes(qLower) ||
                           (m.imei1 && m.imei1.includes(search)) ||
                           (m.imei2 && m.imei2.includes(search));
     const matchesCompany = filterCompany ? comp.toLowerCase() === filterCompany.toLowerCase() : true;
@@ -200,7 +218,10 @@ export default function PurchaseMobilePage() {
         registerPageNo: (mobile.registerPageNo ?? '').toString(),
         imei1: mobile.imei1 || '',
         imei2: mobile.imei2 || '',
-        notes: mobile.notes || ''
+        notes: mobile.notes || '',
+        sellerName: mobile.sellerName || '',
+        sellerPhone: mobile.sellerPhone || '',
+        sellerCnic: mobile.sellerCnic ? formatCnicNumber(mobile.sellerCnic) : '',
       });
     } else {
       setEditingId(null);
@@ -219,7 +240,10 @@ export default function PurchaseMobilePage() {
         registerPageNo: '',
         imei1: '',
         imei2: '',
-        notes: ''
+        notes: '',
+        sellerName: '',
+        sellerPhone: '',
+        sellerCnic: '',
       });
     }
     setIsModalOpen(true);
@@ -240,6 +264,8 @@ export default function PurchaseMobilePage() {
         return error('Please enter model name');
       }
 
+      const isUsedMobile = formData.condition === 'Used';
+
       const effectivePaymentType = isSupplierKhataEnabled ? formData.purchasePaymentType : 'Cash';
       const effectiveSupplierId = isSupplierKhataEnabled ? formData.supplierId : '';
 
@@ -251,7 +277,11 @@ export default function PurchaseMobilePage() {
       setIsSubmitting(true);
 
       const selectedSup = effectiveSupplierId ? suppliersList.find(s => s.id === effectiveSupplierId) : null;
-      const resolvedSupplierName = selectedSup ? selectedSup.name : formData.supplier.trim();
+      const resolvedSupplierName = selectedSup
+        ? selectedSup.name
+        : isUsedMobile && formData.sellerName.trim()
+        ? formData.sellerName.trim()
+        : formData.supplier.trim();
       const unitCost = Number(formData.basePrice) || 0;
       const qty = Number(formData.quantity) || 1;
       const totalPurchaseAmount = unitCost * qty;
@@ -280,6 +310,9 @@ export default function PurchaseMobilePage() {
         imei1: formData.imei1 ? formData.imei1.trim() : '',
         imei2: formData.imei2 ? formData.imei2.trim() : '',
         notes: formData.notes.trim(),
+        sellerName: isUsedMobile ? formData.sellerName.trim() : '',
+        sellerPhone: isUsedMobile ? formData.sellerPhone.trim() : '',
+        sellerCnic: isUsedMobile && formData.sellerCnic.trim() ? formatCnicNumber(formData.sellerCnic) : '',
       };
 
       if (editingId) {
@@ -361,7 +394,7 @@ export default function PurchaseMobilePage() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Purchase Mobile</h1>
-          <p className="text-sm text-slate-500 mt-1">Manage your purchased stock</p>
+          <p className="text-sm text-slate-500 mt-1">Manage your purchased mobile stock and seller records</p>
         </div>
         <Button onClick={() => handleOpenModal()} className="shrink-0">
           + Add Mobile
@@ -370,7 +403,7 @@ export default function PurchaseMobilePage() {
 
       <div className="bg-white rounded-2xl shadow-card p-4">
         <div className="flex flex-col sm:flex-row gap-4 mb-6">
-          <SearchBar value={search} onChange={setSearch} placeholder="Search models, company, brand..." />
+          <SearchBar value={search} onChange={setSearch} placeholder="Search models, company, IMEI, or seller details..." />
           <Select 
             className="sm:max-w-[200px]"
             value={filterCompany} 
@@ -391,6 +424,7 @@ export default function PurchaseMobilePage() {
                 <th className="px-4 py-3 font-semibold">Base Price</th>
                 <th className="px-4 py-3 font-semibold">Qty</th>
                 <th className="px-4 py-3 font-semibold">Condition</th>
+                <th className="px-4 py-3 font-semibold">Seller Details</th>
                 <th className="px-4 py-3 font-semibold">Date</th>
                 <th className="px-4 py-3 font-semibold rounded-tr-xl text-right">Actions</th>
               </tr>
@@ -406,58 +440,88 @@ export default function PurchaseMobilePage() {
                     <td className="px-4 py-4"><div className="h-4 bg-slate-200 rounded w-20"></div></td>
                     <td className="px-4 py-4"><div className="h-4 bg-slate-200 rounded w-8"></div></td>
                     <td className="px-4 py-4"><div className="h-4 bg-slate-200 rounded w-16"></div></td>
+                    <td className="px-4 py-4"><div className="h-4 bg-slate-200 rounded w-32"></div></td>
                     <td className="px-4 py-4"><div className="h-4 bg-slate-200 rounded w-24"></div></td>
                     <td className="px-4 py-4"></td>
                   </tr>
                 ))
               ) : filteredMobiles.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-12 text-center text-slate-500">
+                  <td colSpan={10} className="px-4 py-12 text-center text-slate-500">
                     <Smartphone className="w-12 h-12 mx-auto text-slate-300 mb-3" />
                     <p>No mobiles found. Add your first mobile above.</p>
                   </td>
                 </tr>
               ) : (
-                filteredMobiles.map((m) => (
-                  <tr key={m.id} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="px-4 py-3 font-semibold text-slate-900">
-                      <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500/10 text-amber-700 border border-amber-500/30">
-                        {m.company || m.brand || 'Samsung'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-medium text-slate-900">{m.modelName}</td>
-                    <td className="px-4 py-3 font-mono font-bold text-slate-700">
-                      {m.registerPageNo ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200/80 text-xs font-black">
-                          Pg #{m.registerPageNo}
+                filteredMobiles.map((m) => {
+                  const hasSellerInfo = Boolean(m.sellerName || m.sellerPhone || m.sellerCnic);
+                  return (
+                    <tr key={m.id} className="hover:bg-slate-50/50 transition-colors">
+                      <td className="px-4 py-3 font-semibold text-slate-900">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500/10 text-amber-700 border border-amber-500/30">
+                          {m.company || m.brand || 'Samsung'}
                         </span>
-                      ) : (
-                        <span className="text-slate-300">-</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-slate-500">{m.ramRom || '-'}</td>
-                    <td className="px-4 py-3 font-medium">Rs. {m.basePrice?.toLocaleString()}</td>
-                    <td className="px-4 py-3">
-                      <Badge variant={m.quantity > 3 ? 'success' : m.quantity > 0 ? 'warning' : 'danger'}>
-                        {m.quantity}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge variant={m.condition === 'New' ? 'info' : 'default'}>{m.condition}</Badge>
-                    </td>
-                    <td className="px-4 py-3 text-slate-500">
-                      {formatDateSafe(m.purchaseDate, 'dd MMM yyyy')}
-                    </td>
-                    <td className="px-4 py-3 text-right space-x-2">
-                      <button onClick={() => handleOpenModal(m)} className="p-1.5 text-primary-500 hover:bg-primary-50 rounded-lg transition-colors">
-                        <Edit className="w-4 h-4" />
-                      </button>
-                      <button onClick={() => handleDelete(m.id, `${m.company} ${m.modelName}`)} className="p-1.5 text-accent-rose hover:bg-accent-rose/10 rounded-lg transition-colors cursor-pointer" title="Delete Mobile">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                      </td>
+                      <td className="px-4 py-3 font-medium text-slate-900">{m.modelName}</td>
+                      <td className="px-4 py-3 font-mono font-bold text-slate-700">
+                        {m.registerPageNo ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200/80 text-xs font-black">
+                            Pg #{m.registerPageNo}
+                          </span>
+                        ) : (
+                          <span className="text-slate-300">-</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-slate-500">{m.ramRom || '-'}</td>
+                      <td className="px-4 py-3 font-medium tabular-nums">Rs. {m.basePrice?.toLocaleString()}</td>
+                      <td className="px-4 py-3">
+                        <Badge variant={m.quantity > 3 ? 'success' : m.quantity > 0 ? 'warning' : 'danger'}>
+                          {m.quantity}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge variant={m.condition === 'New' ? 'info' : 'default'}>{m.condition}</Badge>
+                      </td>
+                      <td className="px-4 py-3">
+                        {hasSellerInfo ? (
+                          <div className="flex flex-col gap-0.5 text-xs leading-tight py-0.5">
+                            {m.sellerName && (
+                              <div className="flex items-center gap-1.5 text-slate-900 font-semibold">
+                                <User className="w-3 h-3 text-slate-400 shrink-0" />
+                                <span>{m.sellerName}</span>
+                              </div>
+                            )}
+                            {m.sellerPhone && (
+                              <div className="flex items-center gap-1.5 text-slate-600 font-mono text-[11px]">
+                                <Phone className="w-3 h-3 text-slate-400 shrink-0" />
+                                <span>{m.sellerPhone}</span>
+                              </div>
+                            )}
+                            {m.sellerCnic && (
+                              <div className="flex items-center gap-1.5 text-slate-600 font-mono text-[11px]">
+                                <CreditCard className="w-3 h-3 text-slate-400 shrink-0" />
+                                <span>{m.sellerCnic}</span>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-slate-300">-</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-slate-500">
+                        {formatDateSafe(m.purchaseDate, 'dd MMM yyyy')}
+                      </td>
+                      <td className="px-4 py-3 text-right space-x-1.5">
+                        <button onClick={() => handleOpenModal(m)} className="p-1.5 text-primary-500 hover:bg-primary-50 rounded-lg transition-colors cursor-pointer" title="Edit Mobile">
+                          <Edit className="w-4 h-4" />
+                        </button>
+                        <button onClick={() => handleDelete(m.id, `${m.company} ${m.modelName}`)} className="p-1.5 text-accent-rose hover:bg-accent-rose/10 rounded-lg transition-colors cursor-pointer" title="Delete Mobile">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -478,63 +542,89 @@ export default function PurchaseMobilePage() {
               <p>No mobiles found. Add your first mobile above.</p>
             </div>
           ) : (
-            filteredMobiles.map((m) => (
-              <div key={m.id} className="py-3.5 space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-bold text-slate-900 text-sm leading-snug">{m.modelName}</h3>
-                    <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-800 border border-amber-500/30">
-                        {m.company || m.brand || 'Samsung'}
-                      </span>
-                      {m.registerPageNo && (
-                        <span className="text-[11px] font-mono font-black px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
-                          Pg #{m.registerPageNo}
+            filteredMobiles.map((m) => {
+              const hasSellerInfo = Boolean(m.sellerName || m.sellerPhone || m.sellerCnic);
+              return (
+                <div key={m.id} className="py-3.5 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-bold text-slate-900 text-sm leading-snug">{m.modelName}</h3>
+                      <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-800 border border-amber-500/30">
+                          {m.company || m.brand || 'Samsung'}
                         </span>
+                        {m.registerPageNo && (
+                          <span className="text-[11px] font-mono font-black px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
+                            Pg #{m.registerPageNo}
+                          </span>
+                        )}
+                        {m.ramRom && (
+                          <span className="text-[11px] text-slate-500 font-mono bg-slate-100 px-1.5 py-0.5 rounded">
+                            {m.ramRom}
+                          </span>
+                        )}
+                        <Badge variant={m.condition === 'New' ? 'info' : 'default'} className="text-[10px] py-0">
+                          {m.condition}
+                        </Badge>
+                      </div>
+
+                      {hasSellerInfo && (
+                        <div className="mt-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1 text-xs">
+                          {m.sellerName && (
+                            <div className="flex items-center gap-1.5 text-slate-800 font-semibold">
+                              <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              <span>{m.sellerName}</span>
+                            </div>
+                          )}
+                          {m.sellerPhone && (
+                            <div className="flex items-center gap-1.5 text-slate-600 font-mono text-[11px]">
+                              <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              <span>{m.sellerPhone}</span>
+                            </div>
+                          )}
+                          {m.sellerCnic && (
+                            <div className="flex items-center gap-1.5 text-slate-600 font-mono text-[11px]">
+                              <CreditCard className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              <span>{m.sellerCnic}</span>
+                            </div>
+                          )}
+                        </div>
                       )}
-                      {m.ramRom && (
-                        <span className="text-[11px] text-slate-500 font-mono bg-slate-100 px-1.5 py-0.5 rounded">
-                          {m.ramRom}
-                        </span>
-                      )}
-                      <Badge variant={m.condition === 'New' ? 'info' : 'default'} className="text-[10px] py-0">
-                        {m.condition}
+                    </div>
+                    <div className="text-right shrink-0">
+                      <Badge variant={m.quantity > 3 ? 'success' : m.quantity > 0 ? 'warning' : 'danger'}>
+                        Qty: {m.quantity}
                       </Badge>
+                      <p className="font-extrabold text-slate-900 text-sm mt-1 tabular-nums">
+                        Rs. {m.basePrice?.toLocaleString()}
+                      </p>
                     </div>
                   </div>
-                  <div className="text-right shrink-0">
-                    <Badge variant={m.quantity > 3 ? 'success' : m.quantity > 0 ? 'warning' : 'danger'}>
-                      Qty: {m.quantity}
-                    </Badge>
-                    <p className="font-extrabold text-slate-900 text-sm mt-1">
-                      Rs. {m.basePrice?.toLocaleString()}
-                    </p>
-                  </div>
-                </div>
 
-                <div className="flex items-center justify-between pt-2 border-t border-slate-50 text-xs">
-                  <span className="text-slate-400">
-                    {formatDateSafe(m.purchaseDate, 'dd MMM yyyy')}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button 
-                      onClick={() => handleOpenModal(m)} 
-                      className="px-2.5 py-1 text-xs font-semibold text-primary-600 bg-primary-50 hover:bg-primary-100 rounded-lg transition-colors flex items-center gap-1"
-                    >
-                      <Edit className="w-3.5 h-3.5" />
-                      Edit
-                    </button>
-                    <button 
-                      onClick={() => handleDelete(m.id, `${m.company} ${m.modelName}`)} 
-                      className="px-2.5 py-1 text-xs font-semibold text-accent-rose bg-accent-rose/10 hover:bg-accent-rose/20 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Delete
-                    </button>
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-50 text-xs flex-wrap gap-2">
+                    <span className="text-slate-400">
+                      {formatDateSafe(m.purchaseDate, 'dd MMM yyyy')}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button 
+                        onClick={() => handleOpenModal(m)} 
+                        className="px-2.5 py-1 text-xs font-semibold text-primary-600 bg-primary-50 hover:bg-primary-100 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                      >
+                        <Edit className="w-3.5 h-3.5" />
+                        Edit
+                      </button>
+                      <button 
+                        onClick={() => handleDelete(m.id, `${m.company} ${m.modelName}`)} 
+                        className="px-2.5 py-1 text-xs font-semibold text-accent-rose bg-accent-rose/10 hover:bg-accent-rose/20 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Delete
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>
@@ -680,6 +770,64 @@ export default function PurchaseMobilePage() {
               />
             </div>
           </div>
+
+          {/* ── USED MOBILE SELLER DETAILS (Optional — Only shown when Condition === 'Used') ── */}
+          {formData.condition === 'Used' && (
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-200/80 pb-2">
+                <span className="text-xs font-bold text-slate-800">
+                  Seller Details (Optional)
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  Used mobile seller record
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Seller Name <span className="text-slate-400 font-normal">(Optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Muhammad Bilal"
+                    value={formData.sellerName}
+                    onChange={(e) => setFormData({ ...formData, sellerName: e.target.value })}
+                    className="w-full h-[42px] rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-[#522D60] focus:ring-2 focus:ring-[#522D60]/15"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Phone <span className="text-slate-400 font-normal">(Optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 0300-1234567"
+                    value={formData.sellerPhone}
+                    onChange={(e) => setFormData({ ...formData, sellerPhone: e.target.value })}
+                    className="w-full h-[42px] rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-mono text-slate-900 outline-none focus:border-[#522D60] focus:ring-2 focus:ring-[#522D60]/15"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    CNIC <span className="text-slate-400 font-normal">(Optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={15}
+                    placeholder="35202-1234567-1"
+                    value={formData.sellerCnic}
+                    onChange={(e) =>
+                      setFormData({ ...formData, sellerCnic: formatCnicNumber(e.target.value) })
+                    }
+                    className="w-full h-[42px] rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-mono text-slate-900 outline-none focus:border-[#522D60] focus:ring-2 focus:ring-[#522D60]/15 tabular-nums"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* When Supplier Khata is ENABLED in Settings: Show aligned, compact Supplier & Payment Section */}
           {isSupplierKhataEnabled && (
@@ -889,7 +1037,7 @@ export default function PurchaseMobilePage() {
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">Notes (Optional)</label>
             <textarea
               rows={2}
-              placeholder="Any additional notes..."
+              placeholder="Any additional notes (e.g. Box & original cable included)..."
               className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-[#522D60] focus:ring-2 focus:ring-[#522D60]/15"
               value={formData.notes}
               onChange={e => setFormData({...formData, notes: e.target.value})}
@@ -922,3 +1070,4 @@ export default function PurchaseMobilePage() {
     </div>
   );
 }
+

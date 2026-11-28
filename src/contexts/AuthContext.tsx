@@ -150,7 +150,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const email = firebaseUser.email.toLowerCase().trim();
 
       // Verify with Supabase Auth that this user has not been deleted by the Super Admin
-      if (firebaseUser.uid && firebaseUser.uid !== 'master_admin' && !firebaseUser.uid.startsWith('anon_')) {
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        firebaseUser.uid || ''
+      );
+      if (
+        isUuid &&
+        firebaseUser.uid &&
+        firebaseUser.uid !== 'master_admin' &&
+        !firebaseUser.uid.startsWith('anon_')
+      ) {
         try {
           const { data: authCheck, error: authErr } = await supabaseAdmin.auth.admin.getUserById(firebaseUser.uid);
           const isDeletedInAuth =
@@ -384,6 +392,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const verifyAccountStillExistsInAuth = async () => {
       if (isCancelled || isMaster) return;
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        activeUid || ''
+      );
+      if (!isUuid) return;
       try {
         const { data, error } = await supabaseAdmin.auth.admin.getUserById(activeUid);
         const isDeleted =
@@ -682,14 +694,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem('cached_trial_used', 'false');
     } catch {}
 
+    await loadUserProfile(firebaseUser, cleanName).catch(console.warn);
     setUser(firebaseUser);
     setLoading(false);
-    loadUserProfile(firebaseUser, cleanName).catch(console.warn);
   };
 
   const signInGoogle = async (): Promise<string> => {
     const provider = new GoogleAuthProvider();
-    provider.addScope('https://www.googleapis.com/auth/drive.file');
+    provider.setCustomParameters({ prompt: 'select_account' });
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (credential?.accessToken) {
@@ -702,8 +714,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem('master_admin_session', 'true');
     }
     if (result.user) {
-      setUser(result.user);
       await loadUserProfile(result.user, result.user.displayName || undefined);
+      setUser(result.user);
+      setLoading(false);
     }
     return signedInEmail;
   };

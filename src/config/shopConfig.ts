@@ -1851,7 +1851,8 @@ export const getWhatsAppTransactionUrl = (
   description?: string,
   runningBalance?: number,
   dateStr?: string,
-  shopName?: string
+  shopName?: string,
+  dueDateStr?: string
 ): string => {
   if (!phone) return '#';
   const cleanPhone = phone.replace(/[^0-9]/g, '');
@@ -1863,6 +1864,10 @@ export const getWhatsAppTransactionUrl = (
   const dateFormatted = dateStr || new Date().toLocaleDateString('en-GB');
 
   let message = `السلام علیکم ${urduCustomerName} صاحب،\n\n*${urduShopName}* میں آپ کے کھاتے کی نئی ٹرانزیکشن کا اندراج:\n\n📅 تاریخ: *${dateFormatted}*\n📌 نوعیت: *${typeUrdu}*\n💰 رقم: *Rs. ${(amount || 0).toLocaleString()}*`;
+
+  if (txType === 'udhar' && dueDateStr) {
+    message += `\n⏳ وعدہ تاریخ ادائیگی: *${dueDateStr}*`;
+  }
 
   if (description) {
     message += `\n📝 تفصیل: ${description}`;
@@ -1876,6 +1881,46 @@ export const getWhatsAppTransactionUrl = (
 
   return `https://wa.me/${formattedPhone}?text=${encodeURIComponent(message)}`;
 };
+
+export const getWhatsAppDueReminderUrl = (
+  phone: string | undefined,
+  customerName: string,
+  balance: number,
+  dueDateFormatted: string,
+  isOverdue: boolean,
+  daysLate: number,
+  shopName?: string
+): string => {
+  if (!phone) return '#';
+  const cleanPhone = phone.replace(/[^0-9]/g, '');
+  const formattedPhone = cleanPhone.startsWith('0') ? '92' + cleanPhone.slice(1) : cleanPhone;
+
+  const urduShopName = convertShopNameToUrdu(shopName);
+  const urduCustomerName = convertTextToUrdu(customerName) || 'محترم کسٹمر';
+
+  const statusLine = isOverdue
+    ? `جس کی ادائیگی کا وعدہ *${dueDateFormatted}* کا تھا (${daysLate} دن اوور ڈیو)۔`
+    : `جس کی ادائیگی کا وعدہ آج (*${dueDateFormatted}*) کا ہے۔`;
+
+  const message =
+    `السلام علیکم ${urduCustomerName} صاحب،\n\n` +
+    `*${urduShopName}* کی جانب سے یاد دہانی:\n` +
+    `آپ کے کھاتے میں *Rs. ${(Number(balance) || 0).toLocaleString('en-PK')}* بقایا ہیں ${statusLine}\n\n` +
+    `برائے مہربانی جلد از جلد ادائیگی فرما کر شکریہ کا موقع دیں۔\n\n` +
+    `شکریہ!\n*${urduShopName}*`;
+
+  return `https://wa.me/${formattedPhone}?text=${encodeURIComponent(message)}`;
+};
+
+/**
+ * Formats any input digits into standard Pakistani 13-digit CNIC format: XXXXX-XXXXXXX-X
+ */
+export function formatCnicNumber(value: string): string {
+  const digits = (value || '').replace(/\D/g, '').slice(0, 13);
+  if (digits.length <= 5) return digits;
+  if (digits.length <= 12) return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+  return `${digits.slice(0, 5)}-${digits.slice(5, 12)}-${digits.slice(12, 13)}`;
+}
 
 export const getWhatsAppSaleBillUrl = (
   phone: string | undefined,
@@ -2004,5 +2049,6 @@ export const getWhatsAppImeiWarrantyUrl = (
   }
   return `https://wa.me/?text=${encodeURIComponent(msg)}`;
 };
+
 
 

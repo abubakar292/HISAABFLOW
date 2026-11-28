@@ -1,20 +1,23 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { collection, query, getDocs, addDoc, doc, updateDoc, deleteDoc, serverTimestamp, orderBy, where, writeBatch, onSnapshot } from 'firebase/firestore';
+import { collection, query, getDocs, addDoc, doc, updateDoc, deleteDoc, serverTimestamp, where, writeBatch, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { TrendingDown, TrendingUp, Search, Plus, ChevronRight, X, Edit2, Trash2, AlertTriangle, MessageCircle, Filter } from 'lucide-react';
+import { TrendingDown, TrendingUp, Search, Plus, ChevronRight, X, Edit2, Trash2, AlertTriangle, MessageCircle, Calendar, Clock } from 'lucide-react';
+import { format, differenceInCalendarDays } from 'date-fns';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
 import { useToast } from '../contexts/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
 import { isDocForShop } from '../utils/multiTenantService';
-import { getWhatsAppKhataUrl } from '../config/shopConfig';
+import { getWhatsAppKhataUrl, getWhatsAppDueReminderUrl } from '../config/shopConfig';
+import { parseDateSafe, formatDateSafe } from '../utils/dateUtils';
 
 export default function KhataPage() {
   const { user, currentShopId, shopProfile } = useAuth();
   const [activeTab, setActiveTab] = useState<'receivable' | 'payable'>('receivable');
+  const [dueFilterOnly, setDueFilterOnly] = useState(false);
   const [customers, setCustomers] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [showAddCustomer, setShowAddCustomer] = useState(false);
@@ -79,7 +82,7 @@ export default function KhataPage() {
     return unsub;
   }, [user, currentShopId]);
 
-  // Self-heal customer balances on the Khata list so any customer with 0 transactions has totalBalance = 0
+  // Self-heal customer balances and active nextDueDate on the Khata list
   useEffect(() => {
     if (!user || !currentShopId || customers.length === 0) return;
 
@@ -108,9 +111,28 @@ export default function KhataPage() {
             return tx.transactionType === 'udhar' ? acc + amt : acc - amt;
           }, 0);
 
-          if (Number(cust.totalBalance || 0) !== computedBal) {
+          // Compute active nextDueDate (auto-clear if balance <= 0)
+          let computedNextDue = '';
+          if (computedBal > 0) {
+            const udharWithDue = custTxs
+              .filter(tx => tx.transactionType === 'udhar' && tx.dueDate && String(tx.dueDate).trim().length > 0)
+              .sort((a, b) => {
+                const ta = parseDateSafe(a.createdAt || a.date)?.getTime() || 0;
+                const tb = parseDateSafe(b.createdAt || b.date)?.getTime() || 0;
+                return tb - ta;
+              });
+            if (udharWithDue.length > 0) {
+              computedNextDue = String(udharWithDue[0].dueDate).trim();
+            }
+          }
+
+          const currentBal = Number(cust.totalBalance || 0);
+          const currentNextDue = String(cust.nextDueDate || '');
+
+          if (currentBal !== computedBal || currentNextDue !== computedNextDue) {
             batch.update(doc(db, 'khata', cust.id), {
               totalBalance: computedBal,
+              nextDueDate: computedNextDue,
               updatedAt: serverTimestamp(),
             });
             hasChanges = true;
@@ -175,6 +197,7 @@ export default function KhataPage() {
         type,
         notes: notes.trim(),
         totalBalance: 0,
+        nextDueDate: '',
         createdAt: serverTimestamp()
       });
       setShowAddCustomer(false);
@@ -278,10 +301,24 @@ export default function KhataPage() {
     }
   };
 
+  const todayStr = format(new Date(), 'yyyy-MM-dd');
+
+  const dueOrOverdueReceivableCount = customers.filter(c => {
+    const bal = Number(c.totalBalance) || 0;
+    const due = String(c.nextDueDate || '').trim();
+    return c.type === 'receivable' && bal > 0 && due.length > 0 && due <= todayStr;
+  }).length;
+
   const filteredCustomers = customers.filter(c => {
     const matchesSearch = c.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                           c.phone?.toLowerCase().includes(searchTerm.toLowerCase());
-    return c.type === activeTab && matchesSearch;
+    if (c.type !== activeTab || !matchesSearch) return false;
+    if (activeTab === 'receivable' && dueFilterOnly) {
+      const bal = Number(c.totalBalance) || 0;
+      const due = String(c.nextDueDate || '').trim();
+      return bal > 0 && due.length > 0 && due <= todayStr;
+    }
+    return true;
   });
 
   const totalReceivable = customers.filter(c => c.type === 'receivable').reduce((s, c) => s + (c.totalBalance || 0), 0);
@@ -296,7 +333,9 @@ export default function KhataPage() {
       <div className="grid grid-cols-2 gap-3 sm:gap-4 mb-4">
         {/* Tab 1: Receivable */}
         <button
-          onClick={() => setActiveTab('receivable')}
+          onClick={() => {
+            setActiveTab('receivable');
+          }}
           className={`p-4 sm:p-5 rounded-2xl border-2 text-left transition-all cursor-pointer ${
             activeTab === 'receivable'
               ? 'border-[#522D60] bg-[#522D60] text-white shadow-md'
@@ -309,7 +348,7 @@ export default function KhataPage() {
             </div>
             <span className="font-bold text-xs sm:text-sm">Receivable</span>
           </div>
-          <p className={`text-xl sm:text-2xl font-black ${activeTab === 'receivable' ? 'text-white' : 'text-gray-900'}`}>
+          <p className={`text-xl sm:text-2xl font-black tabular-nums ${activeTab === 'receivable' ? 'text-white' : 'text-gray-900'}`}>
             Rs. {totalReceivable.toLocaleString()}
           </p>
           <p className={`text-[11px] mt-1 font-medium ${activeTab === 'receivable' ? 'text-white/80' : 'text-gray-400'}`}>
@@ -319,7 +358,10 @@ export default function KhataPage() {
 
         {/* Tab 2: Payable */}
         <button
-          onClick={() => setActiveTab('payable')}
+          onClick={() => {
+            setActiveTab('payable');
+            setDueFilterOnly(false);
+          }}
           className={`p-4 sm:p-5 rounded-2xl border-2 text-left transition-all cursor-pointer ${
             activeTab === 'payable'
               ? 'border-[#522D60] bg-[#522D60] text-white shadow-md'
@@ -332,7 +374,7 @@ export default function KhataPage() {
             </div>
             <span className="font-bold text-xs sm:text-sm">Payable</span>
           </div>
-          <p className={`text-xl sm:text-2xl font-black ${activeTab === 'payable' ? 'text-white' : 'text-gray-900'}`}>
+          <p className={`text-xl sm:text-2xl font-black tabular-nums ${activeTab === 'payable' ? 'text-white' : 'text-gray-900'}`}>
             Rs. {totalPayable.toLocaleString()}
           </p>
           <p className={`text-[11px] mt-1 font-medium ${activeTab === 'payable' ? 'text-white/80' : 'text-gray-400'}`}>
@@ -342,7 +384,7 @@ export default function KhataPage() {
       </div>
 
       {/* SEARCH + ADD BUTTON */}
-      <div className="flex flex-col sm:flex-row gap-2.5 mb-4">
+      <div className="flex flex-col sm:flex-row gap-2.5 mb-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <input
@@ -363,100 +405,207 @@ export default function KhataPage() {
         </Button>
       </div>
 
+      {/* QUICK DUE FILTER BAR (Receivable Tab) */}
+      {activeTab === 'receivable' && (
+        <div className="flex items-center justify-between gap-2 pb-1">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDueFilterOnly(false)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                !dueFilterOnly
+                  ? 'bg-[#522D60] text-white border-[#522D60]'
+                  : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+              }`}
+            >
+              All Customers ({receivableCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setDueFilterOnly(!dueFilterOnly)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                dueFilterOnly
+                  ? 'bg-rose-600 text-white border-rose-600 shadow-2xs'
+                  : dueOrOverdueReceivableCount > 0
+                  ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                  : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>Due Today & Overdue ({dueOrOverdueReceivableCount})</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* CUSTOMER LIST */}
       <div className="space-y-2 pb-8">
         {loading ? (
           <p className="text-center text-gray-500 py-8">Loading...</p>
         ) : filteredCustomers.length === 0 ? (
-          <p className="text-center text-gray-500 py-8">No customers found.</p>
+          <div className="text-center text-gray-500 py-10 bg-white rounded-2xl border border-gray-100">
+            <p className="text-sm font-semibold text-gray-700">
+              {dueFilterOnly ? 'No customers due today or overdue.' : 'No customers found.'}
+            </p>
+            {dueFilterOnly && (
+              <button
+                type="button"
+                onClick={() => setDueFilterOnly(false)}
+                className="mt-2 text-xs font-bold text-[#522D60] underline cursor-pointer"
+              >
+                Show all customers
+              </button>
+            )}
+          </div>
         ) : (
-          filteredCustomers.map(customer => (
-            <motion.div
-              key={customer.id}
-              whileHover={{ x: 2 }}
-              onClick={() => navigate(`/khata/${customer.id}`)}
-              className="bg-white rounded-2xl p-3.5 sm:p-4 shadow-card cursor-pointer hover:shadow-card-hover transition-all border border-gray-100 hover:border-[#522D60]/20 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 group"
-            >
-              {/* Row 1: Avatar + Name & Phone + Balance Amount */}
-              <div className="flex items-center gap-3 min-w-0 flex-1">
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center font-black text-sm shrink-0 shadow-2xs ${
-                  customer.type === 'receivable' ? 'bg-purple-100 text-[#522D60]' : 'bg-gray-100 text-gray-700'
-                }`}>
-                  {customer.name?.[0]?.toUpperCase() || 'C'}
-                </div>
+          filteredCustomers.map(customer => {
+            const bal = Number(customer.totalBalance) || 0;
+            const activeDueStr = bal > 0 && customer.nextDueDate ? String(customer.nextDueDate).trim() : '';
+            const isOverdue = activeDueStr.length > 0 && activeDueStr < todayStr;
+            const isDueToday = activeDueStr.length > 0 && activeDueStr === todayStr;
+            const daysLate = isOverdue ? Math.max(1, differenceInCalendarDays(new Date(todayStr), new Date(activeDueStr))) : 0;
+            const formattedDue = activeDueStr ? formatDateSafe(activeDueStr, 'dd MMM yyyy', activeDueStr) : '';
 
-                <div className="flex-1 min-w-0">
-                  <p className="font-bold text-gray-900 text-sm sm:text-base leading-snug truncate">
-                    {customer.name}
-                  </p>
-                  <p className="text-xs text-gray-400 font-mono truncate mt-0.5">
-                    {customer.phone || 'No phone'}
-                  </p>
-                </div>
+            const whatsappHref = customer.phone
+              ? (isOverdue || isDueToday)
+                ? getWhatsAppDueReminderUrl(
+                    customer.phone,
+                    customer.name,
+                    bal,
+                    formattedDue,
+                    isOverdue,
+                    daysLate,
+                    shopProfile.shopName
+                  )
+                : getWhatsAppKhataUrl(customer.phone, customer.name, bal, customer.type, shopProfile.shopName)
+              : '';
 
-                <div className="text-right shrink-0 pl-1">
-                  <p className={`font-black text-sm sm:text-base tracking-tight ${
-                    customer.type === 'receivable' ? 'text-[#522D60]' : 'text-gray-800'
+            return (
+              <motion.div
+                key={customer.id}
+                whileHover={{ x: 2 }}
+                onClick={() => navigate(`/khata/${customer.id}`)}
+                className={`bg-white rounded-2xl p-3.5 sm:p-4 shadow-card cursor-pointer hover:shadow-card-hover transition-all border flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 group ${
+                  isOverdue
+                    ? 'border-rose-200 hover:border-rose-300'
+                    : isDueToday
+                    ? 'border-amber-200 hover:border-amber-300'
+                    : 'border-gray-100 hover:border-[#522D60]/20'
+                }`}
+              >
+                {/* Row 1: Avatar + Name & Phone + Balance Amount */}
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center font-black text-sm shrink-0 shadow-2xs ${
+                    isOverdue
+                      ? 'bg-rose-100 text-rose-700'
+                      : isDueToday
+                      ? 'bg-amber-100 text-amber-800'
+                      : customer.type === 'receivable'
+                      ? 'bg-purple-100 text-[#522D60]'
+                      : 'bg-gray-100 text-gray-700'
                   }`}>
-                    Rs. {(customer.totalBalance || 0).toLocaleString()}
-                  </p>
-                  <p className="text-[11px] font-medium text-gray-400 leading-none mt-0.5">
-                    {customer.type === 'receivable' ? 'will give you' : 'you owe'}
-                  </p>
-                </div>
-              </div>
+                    {customer.name?.[0]?.toUpperCase() || 'C'}
+                  </div>
 
-              {/* Row 2 (Mobile) / Right Side (Desktop): Action Buttons */}
-              <div className="flex items-center justify-between sm:justify-end gap-1.5 pt-2 sm:pt-0 border-t border-gray-100/70 sm:border-0 shrink-0">
-                {customer.phone ? (
-                  <a
-                    href={getWhatsAppKhataUrl(customer.phone, customer.name, customer.totalBalance || 0, customer.type, shopProfile.shopName)}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    title="Send WhatsApp Reminder"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold rounded-xl border border-emerald-200 transition-colors shadow-2xs active:scale-95"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5 text-emerald-600 fill-emerald-500/20" />
-                    <span>WhatsApp</span>
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleOpenEdit(customer, e);
-                    }}
-                    title="Phone number missing — Click to add phone for WhatsApp"
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-50 hover:bg-emerald-50 text-slate-500 hover:text-emerald-700 text-xs font-medium rounded-xl border border-dashed border-slate-300 transition-colors"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    <span>+ Add Phone</span>
-                  </button>
-                )}
+                  <div className="flex-1 min-w-0">
+                    <p className="font-bold text-gray-900 text-sm sm:text-base leading-snug truncate">
+                      {customer.name}
+                    </p>
+                    <p className="text-xs text-gray-400 font-mono truncate mt-0.5">
+                      {customer.phone || 'No phone'}
+                    </p>
+                    {activeDueStr && (
+                      <p className={`text-[11px] font-bold mt-1 flex items-center gap-1 ${
+                        isOverdue
+                          ? 'text-rose-600'
+                          : isDueToday
+                          ? 'text-amber-700'
+                          : 'text-[#522D60]'
+                      }`}>
+                        <Calendar className="w-3 h-3 shrink-0" />
+                        <span>
+                          {isOverdue
+                            ? `Overdue by ${daysLate}d · Promised ${formattedDue}`
+                            : isDueToday
+                            ? `Due Today · Promised ${formattedDue}`
+                            : `Promised: ${formattedDue}`}
+                        </span>
+                      </p>
+                    )}
+                  </div>
 
-                <div className="flex items-center gap-0.5 ml-auto sm:ml-0">
-                  <button
-                    type="button"
-                    title="Edit Customer"
-                    onClick={(e) => handleOpenEdit(customer, e)}
-                    className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors cursor-pointer"
-                  >
-                    <Edit2 className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    title="Delete Customer"
-                    onClick={(e) => handleOpenDelete(customer, e)}
-                    className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                  <ChevronRight className="w-4 h-4 text-gray-300 ml-0.5 hidden sm:block" />
+                  <div className="text-right shrink-0 pl-1">
+                    <p className={`font-black text-sm sm:text-base tracking-tight tabular-nums ${
+                      isOverdue
+                        ? 'text-rose-600'
+                        : customer.type === 'receivable'
+                        ? 'text-[#522D60]'
+                        : 'text-gray-800'
+                    }`}>
+                      Rs. {bal.toLocaleString()}
+                    </p>
+                    <p className="text-[11px] font-medium text-gray-400 leading-none mt-0.5">
+                      {customer.type === 'receivable' ? 'will give you' : 'you owe'}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            </motion.div>
-          ))
+
+                {/* Row 2 (Mobile) / Right Side (Desktop): Action Buttons */}
+                <div className="flex items-center justify-between sm:justify-end gap-1.5 pt-2 sm:pt-0 border-t border-gray-100/70 sm:border-0 shrink-0">
+                  {customer.phone ? (
+                    <a
+                      href={whatsappHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      title={(isOverdue || isDueToday) ? 'Send Due Collection Reminder on WhatsApp' : 'Send WhatsApp Reminder'}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl border transition-colors shadow-2xs active:scale-95 ${
+                        isOverdue || isDueToday
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600'
+                          : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                      }`}
+                    >
+                      <MessageCircle className={`w-3.5 h-3.5 ${isOverdue || isDueToday ? 'text-white' : 'text-emerald-600 fill-emerald-500/20'}`} />
+                      <span>{isOverdue || isDueToday ? 'Remind Wasooli' : 'WhatsApp'}</span>
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleOpenEdit(customer, e);
+                      }}
+                      title="Phone number missing — Click to add phone for WhatsApp"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-50 hover:bg-emerald-50 text-slate-500 hover:text-emerald-700 text-xs font-medium rounded-xl border border-dashed border-slate-300 transition-colors"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>+ Add Phone</span>
+                    </button>
+                  )}
+
+                  <div className="flex items-center gap-0.5 ml-auto sm:ml-0">
+                    <button
+                      type="button"
+                      title="Edit Customer"
+                      onClick={(e) => handleOpenEdit(customer, e)}
+                      className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Edit2 className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Delete Customer"
+                      onClick={(e) => handleOpenDelete(customer, e)}
+                      className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                    <ChevronRight className="w-4 h-4 text-gray-300 ml-0.5 hidden sm:block" />
+                  </div>
+                </div>
+              </motion.div>
+            );
+          })
         )}
       </div>
 
