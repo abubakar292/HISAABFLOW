@@ -8,6 +8,7 @@ import { format, differenceInCalendarDays } from 'date-fns';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
+import { Select } from '../components/ui/Select';
 import { useToast } from '../contexts/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
 import { isDocForShop } from '../utils/multiTenantService';
@@ -634,14 +635,14 @@ export default function KhataPage() {
                   <Input label="Phone" value={phone} onChange={e => setPhone(e.target.value)} />
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-1 ml-1">Type</label>
-                    <select
+                    <Select
                       value={type}
                       onChange={e => setType(e.target.value as any)}
-                      className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 outline-none focus:border-forest"
-                    >
-                      <option value="receivable">Receivable (Will give you)</option>
-                      <option value="payable">Payable (You owe them)</option>
-                    </select>
+                      options={[
+                        { value: 'receivable', label: 'Receivable (Will give you)' },
+                        { value: 'payable', label: 'Payable (You owe them)' },
+                      ]}
+                    />
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-1 ml-1">Notes (Optional)</label>
@@ -668,14 +669,14 @@ export default function KhataPage() {
             <Input label="Phone Number" value={editPhone} onChange={e => setEditPhone(e.target.value)} />
             <div>
               <label className="block text-xs font-medium text-gray-500 mb-1 ml-1">Type</label>
-              <select
+              <Select
                 value={editType}
                 onChange={e => setEditType(e.target.value as any)}
-                className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 outline-none focus:border-forest"
-              >
-                <option value="receivable">Receivable (Will give you)</option>
-                <option value="payable">Payable (You owe them)</option>
-              </select>
+                options={[
+                  { value: 'receivable', label: 'Receivable (Will give you)' },
+                  { value: 'payable', label: 'Payable (You owe them)' },
+                ]}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-gray-500 mb-1 ml-1">Notes (Optional)</label>

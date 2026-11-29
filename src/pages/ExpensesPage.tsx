@@ -6,6 +6,7 @@ import { isDocForShop } from '../utils/multiTenantService';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
+import { Select } from '../components/ui/Select';
 import { 
   Plus, Search, Edit2, Trash2, AlertCircle, 
   ReceiptText, Building2, Zap, Users, Coffee, Wrench, Package, MoreHorizontal
@@ -489,15 +490,11 @@ export default function ExpensesPage() {
 
           <div>
             <label className="block text-xs font-bold text-gray-700 mb-1 ml-0.5">Category</label>
-            <select
+            <Select
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs sm:text-sm text-gray-900 outline-none transition-all focus:border-[#522D60]"
-            >
-              {CATEGORIES.map((c) => (
-                <option key={c.id} value={c.id}>{c.id}</option>
-              ))}
-            </select>
+              options={CATEGORIES.map((c) => ({ value: c.id, label: c.id }))}
+            />
           </div>
 
           <Input

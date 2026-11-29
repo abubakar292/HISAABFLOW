@@ -893,17 +893,25 @@ export default function MobilesStockPage() {
                     ⚠️ No customers in Khata. <a href="/khata" className="underline font-medium">Add a customer first</a>.
                   </div>
                 ) : (
-                  <select
+                  <Select
                     value={singleSelectedKhataId}
                     onChange={(e) => setSingleSelectedKhataId(e.target.value)}
                     required
-                    className="w-full border-2 border-amber-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500 bg-white"
-                  >
-                    <option value="">-- Select Customer --</option>
-                    {khataCustomers.map(c => (
-                      <option key={c.id} value={c.id}>{c.name} {c.totalBalance > 0 ? ` (Owes: Rs. ${c.totalBalance.toLocaleString()})` : ''}</option>
-                    ))}
-                  </select>
+                    searchable
+                    placeholder="-- Select Customer --"
+                    className="border-amber-300"
+                    options={[
+                      { value: '', label: '-- Select Customer --' },
+                      ...khataCustomers.map((c) => ({
+                        value: c.id,
+                        label: c.name,
+                        sublabel:
+                          c.totalBalance > 0
+                            ? `Current Balance: Rs. ${c.totalBalance.toLocaleString()}`
+                            : 'No pending balance',
+                      })),
+                    ]}
+                  />
                 )}
               </div>
             )}
@@ -1023,17 +1031,25 @@ export default function MobilesStockPage() {
                   ⚠️ No customers in Khata. <a href="/khata" className="underline font-medium">Add a customer first</a>.
                 </div>
               ) : (
-                <select
+                <Select
                   value={multiSelectedKhataId}
                   onChange={(e) => setMultiSelectedKhataId(e.target.value)}
                   required
-                  className="w-full border-2 border-amber-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500 bg-white"
-                >
-                  <option value="">-- Select Customer --</option>
-                  {khataCustomers.map(c => (
-                    <option key={c.id} value={c.id}>{c.name} {c.totalBalance > 0 ? ` (Owes: Rs. ${c.totalBalance.toLocaleString()})` : ''}</option>
-                  ))}
-                </select>
+                  searchable
+                  placeholder="-- Select Customer --"
+                  className="border-amber-300"
+                  options={[
+                    { value: '', label: '-- Select Customer --' },
+                    ...khataCustomers.map((c) => ({
+                      value: c.id,
+                      label: c.name,
+                      sublabel:
+                        c.totalBalance > 0
+                          ? `Current Balance: Rs. ${c.totalBalance.toLocaleString()}`
+                          : 'No pending balance',
+                    })),
+                  ]}
+                />
               )}
             </div>
           )}
@@ -1078,20 +1094,26 @@ export default function MobilesStockPage() {
                   )}
                 </div>
 
-                <select
-                  value={item.mobileId}
-                  onChange={(e) => updateMultiItem(item.id, 'mobileId', e.target.value)}
-                  className="w-full mb-3 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500 outline-none bg-white"
-                >
-                  <option value="">Select Mobile *</option>
-                  {mobiles
-                    .filter(m => (Number(m.quantity) || 0) > 0 || m.id === item.mobileId)
-                    .map(m => (
-                      <option key={m.id} value={m.id}>
-                        {m.company || m.brand || 'Samsung'} {m.modelName} {m.ramRom ? `— ${m.ramRom}` : ''} | Cost: Rs. {(Number(m.basePrice) || 0).toLocaleString()} (Qty: {m.quantity})
-                      </option>
-                    ))}
-                </select>
+                <div className="mb-3">
+                  <Select
+                    value={item.mobileId}
+                    onChange={(e) => updateMultiItem(item.id, 'mobileId', e.target.value)}
+                    searchable
+                    placeholder="Select Mobile *"
+                    options={[
+                      { value: '', label: 'Select Mobile *' },
+                      ...mobiles
+                        .filter((m) => (Number(m.quantity) || 0) > 0 || m.id === item.mobileId)
+                        .map((m) => ({
+                          value: m.id,
+                          label: `${m.company || m.brand || 'Samsung'} ${m.modelName}${
+                            m.ramRom ? ` — ${m.ramRom}` : ''
+                          }`,
+                          sublabel: `Cost: Rs. ${(Number(m.basePrice) || 0).toLocaleString()} • Stock Qty: ${m.quantity}`,
+                        })),
+                    ]}
+                  />
+                </div>
 
                 {item.mobileId && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

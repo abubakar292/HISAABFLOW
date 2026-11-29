@@ -404,12 +404,13 @@ export default function PurchaseMobilePage() {
       <div className="bg-white rounded-2xl shadow-card p-4">
         <div className="flex flex-col sm:flex-row gap-4 mb-6">
           <SearchBar value={search} onChange={setSearch} placeholder="Search models, company, IMEI, or seller details..." />
-          <Select 
-            className="sm:max-w-[200px]"
-            value={filterCompany} 
-            onChange={(e) => setFilterCompany(e.target.value)}
-            options={FILTER_COMPANIES}
-          />
+          <div className="w-full sm:w-52 shrink-0">
+            <Select 
+              value={filterCompany} 
+              onChange={(e) => setFilterCompany(e.target.value)}
+              options={FILTER_COMPANIES}
+            />
+          </div>
         </div>
 
         {/* Desktop Table View */}
@@ -641,18 +642,12 @@ export default function PurchaseMobilePage() {
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Company <span className="text-rose-500">*</span>
               </label>
-              <select
+              <Select
                 required
                 value={formData.company}
                 onChange={e => setFormData({...formData, company: e.target.value})}
-                className="w-full h-[42px] rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-[#522D60] focus:ring-2 focus:ring-[#522D60]/15 transition-all"
-              >
-                {COMPANIES.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                options={COMPANIES}
+              />
             </div>
 
             <div>
@@ -731,16 +726,16 @@ export default function PurchaseMobilePage() {
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Condition <span className="text-rose-500">*</span>
               </label>
-              <select
+              <Select
                 required
                 value={formData.condition}
                 onChange={e => setFormData({...formData, condition: e.target.value})}
-                className="w-full h-[42px] rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-[#522D60] focus:ring-2 focus:ring-[#522D60]/15 transition-all"
-              >
-                <option value="New">New</option>
-                <option value="Used">Used</option>
-                <option value="Refurbished">Refurbished</option>
-              </select>
+                options={[
+                  { value: 'New', label: 'New' },
+                  { value: 'Used', label: 'Used' },
+                  { value: 'Refurbished', label: 'Refurbished' },
+                ]}
+              />
             </div>
             
             <div>
@@ -901,7 +896,7 @@ export default function PurchaseMobilePage() {
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                     Select Supplier
                   </label>
-                  <select
+                  <Select
                     value={formData.supplierId}
                     onChange={(e) => {
                       const supId = e.target.value;
@@ -913,15 +908,14 @@ export default function PurchaseMobilePage() {
                         purchasePaymentType: supId ? 'SupplierCredit' : 'Cash',
                       });
                     }}
-                    className="w-full h-[42px] rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-[#522D60]"
-                  >
-                    <option value="">Walk-in / Cash Seller</option>
-                    {suppliersList.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}{s.phone ? ` (${s.phone})` : ''}
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: '', label: 'Walk-in / Cash Seller' },
+                      ...suppliersList.map((s) => ({
+                        value: s.id,
+                        label: `${s.name}${s.phone ? ` (${s.phone})` : ''}`,
+                      })),
+                    ]}
+                  />
                 </div>
 
                 {!editingId && (

@@ -46,6 +46,7 @@ import { parseDateSafe, formatDateSafe } from '../utils/dateUtils';
 import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
+import { Select } from '../components/ui/Select';
 import { useToast } from '../contexts/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
 import { isDocForShop } from '../utils/multiTenantService';
@@ -1241,14 +1242,14 @@ export default function CustomerLedgerPage() {
               <label className="block text-xs font-medium text-gray-500 mb-1 ml-1">
                 Transaction Type
               </label>
-              <select
+              <Select
                 value={editTxType}
                 onChange={(e) => setEditTxType(e.target.value as any)}
-                className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-[#522D60]"
-              >
-                <option value="udhar">Credit Given (Debit / Customer owes you)</option>
-                <option value="wasooli">Payment Received (Credit / From customer)</option>
-              </select>
+                options={[
+                  { value: 'udhar', label: 'Credit Given (Debit / Customer owes you)' },
+                  { value: 'wasooli', label: 'Payment Received (Credit / From customer)' },
+                ]}
+              />
             </div>
             <Input
               label="Amount (Rs.)"

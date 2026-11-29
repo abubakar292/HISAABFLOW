@@ -679,19 +679,25 @@ export default function QuickSalePage() {
                   No customers found in Khata ledger. <a href="/khata" className="underline font-bold">Create customer first</a>.
                 </div>
               ) : (
-                <select
+                <Select
                   value={selectedKhataId}
                   onChange={(e) => setSelectedKhataId(e.target.value)}
                   required
-                  className="w-full border border-amber-300 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-900 bg-white outline-none focus:ring-2 focus:ring-amber-500"
-                >
-                  <option value="">-- Choose Khata Customer --</option>
-                  {khataCustomers.map(c => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} {c.totalBalance > 0 ? `(Owes: Rs. ${Number(c.totalBalance).toLocaleString()})` : ''}
-                    </option>
-                  ))}
-                </select>
+                  searchable
+                  placeholder="-- Choose Khata Customer --"
+                  className="border-amber-300"
+                  options={[
+                    { value: '', label: '-- Choose Khata Customer --' },
+                    ...khataCustomers.map((c) => ({
+                      value: c.id,
+                      label: c.name,
+                      sublabel:
+                        c.totalBalance > 0
+                          ? `Current Balance: Rs. ${Number(c.totalBalance).toLocaleString()}`
+                          : 'No pending balance',
+                    })),
+                  ]}
+                />
               )}
             </div>
           )}

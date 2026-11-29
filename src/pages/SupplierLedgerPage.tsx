@@ -39,6 +39,7 @@ import { parseDateSafe, formatDateSafe } from '../utils/dateUtils';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
+import { Select } from '../components/ui/Select';
 import { BillPreviewModal } from '../components/ui/BillPreviewModal';
 import { useToast } from '../contexts/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -932,14 +933,14 @@ export default function SupplierLedgerPage() {
               <label className="block text-xs font-medium text-gray-500 mb-1 ml-1">
                 Transaction Type
               </label>
-              <select
+              <Select
                 value={editTxType}
                 onChange={(e) => setEditTxType(e.target.value as any)}
-                className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 outline-none focus:border-forest"
-              >
-                <option value="purchase">Credit Purchase (Increases Payable)</option>
-                <option value="payment">Payment Given (Reduces Payable)</option>
-              </select>
+                options={[
+                  { value: 'purchase', label: 'Credit Purchase (Increases Payable)' },
+                  { value: 'payment', label: 'Payment Given (Reduces Payable)' },
+                ]}
+              />
             </div>
             <Input
               label="Amount (Rs.)"
