@@ -88,6 +88,8 @@ export interface ShopProfile {
   subscriptionPlanPrice?: number;
   lastPaymentRequestId?: string;
   rejectionReason?: string;
+  policiesAccepted?: boolean;
+  policiesAcceptedAt?: string;
   createdAt?: any;
   updatedAt?: any;
 }
@@ -313,6 +315,7 @@ export async function getShopProfile(
         ownerUid: uid,
         ownerEmail: email || data.ownerEmail,
         subscriptionStatus: data.subscriptionStatus || 'free',
+        policiesAccepted: data.policiesAccepted !== false,
       };
       updateAppBranding(profile.shopName, profile.shortName);
       return profile;
@@ -372,9 +375,13 @@ export async function getShopProfile(
         whatsappFooter: `${shopName} — Main Market`,
         subscriptionStatus: 'unselected',
         trialUsed: false,
+        policiesAccepted: false,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
+      try {
+        localStorage.setItem('hf_policy_onboarding_pending', 'true');
+      } catch {}
     }
 
     await setDoc(shopRef, initialProfile, { merge: true });

@@ -5,12 +5,14 @@ import {
   Store, User, LogOut, Download, 
   RefreshCw, HardDrive, Cloud, AlertTriangle,
   Upload, Trash2, Image as ImageIcon, Camera, CheckCircle2, Eye, Receipt,
-  Volume2, VolumeX, Bell, Lock, KeyRound, CreditCard, Clock, ShieldCheck, Calendar
+  Volume2, VolumeX, Bell, Lock, KeyRound, CreditCard, Clock, ShieldCheck, Calendar,
+  FileCheck2
 } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext';
 import { Modal } from '../components/ui/Modal';
 import { pinLockService } from '../utils/pinLockService';
 import { PinLockModal } from '../components/PinLockModal';
+import { PolicyViewerModal } from '../components/PolicyOnboardingFlow';
 import { 
   syncShopBackupToMasterCloud, 
   syncShopBackupToGoogleDrive,
@@ -91,6 +93,7 @@ export default function SettingsPage() {
   // 5-Digit PIN Lock State (scoped per user email)
   const [pinLockEnabled, setPinLockEnabled] = useState(() => pinLockService.isEnabled(user?.email));
   const [pinModalMode, setPinModalMode] = useState<'set' | 'change' | 'disable' | null>(null);
+  const [showPoliciesModal, setShowPoliciesModal] = useState(false);
 
   const handleTogglePinLock = () => {
     if (pinLockEnabled) {
@@ -1081,14 +1084,64 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {/* ── 3. USER ACCOUNT & SIGN OUT ── */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-card overflow-hidden p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-purple-50 text-[#522D60] flex items-center justify-center font-bold">
+      {/* ── 5. STORE POLICIES, TERMS & DEVICE PERMISSIONS ── */}
+      <div className="bg-white rounded-2xl border border-gray-100 shadow-card overflow-hidden">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-gray-100 bg-gray-50/50 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-purple-50 text-[#522D60] flex items-center justify-center font-bold shrink-0">
+              <FileCheck2 className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="font-bold text-gray-900 text-xs sm:text-sm leading-snug">
+                Privacy Policy, Terms of Use & Camera Permissions
+              </h2>
+              <p className="text-[11px] text-gray-400">
+                Official store policies, data isolation rules, and device permission disclosures
+              </p>
+            </div>
+          </div>
+
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+            Accepted
+          </span>
+        </div>
+
+        <div className="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <p className="text-xs font-bold text-gray-800 leading-relaxed">
+              3-Step Store Policy Agreement: Data Privacy · Terms of Use · Camera & Device Access
+            </p>
+            <p className="text-xs text-gray-500">
+              {shopProfile.policiesAcceptedAt
+                ? `Accepted on ${format(new Date(shopProfile.policiesAcceptedAt), 'dd MMM yyyy, hh:mm a')}`
+                : 'Your store account has consented to all HisaabFlow privacy and POS operating terms.'}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setShowPoliciesModal(true)}
+              className="w-full sm:w-auto min-h-[42px] sm:min-h-[36px] justify-center text-xs font-semibold"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 mr-1.5 text-[#522D60]" />
+              Read Policies
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* ── 6. USER ACCOUNT & SIGN OUT ── */}
+      <div className="bg-white rounded-2xl border border-gray-100 shadow-card overflow-hidden p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-purple-50 text-[#522D60] flex items-center justify-center font-bold shrink-0">
             <User className="w-4 h-4" />
           </div>
-          <div>
-            <p className="text-xs font-bold text-gray-900">{user?.email || 'Logged In'}</p>
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-gray-900 truncate">{user?.email || 'Logged In'}</p>
             <p className="text-[11px] text-gray-400">Authenticated Store Account</p>
           </div>
         </div>
@@ -1097,7 +1150,7 @@ export default function SettingsPage() {
           onClick={logout} 
           variant="danger" 
           size="sm"
-          className="text-xs font-bold"
+          className="w-full sm:w-auto min-h-[42px] sm:min-h-[36px] justify-center text-xs font-bold"
         >
           <LogOut className="w-3.5 h-3.5 mr-1.5" />
           Sign Out
@@ -1151,6 +1204,12 @@ export default function SettingsPage() {
           onSuccess={() => setPinLockEnabled(pinLockService.isEnabled(user?.email))}
         />
       )}
+
+      {/* ── POLICIES & TERMS READER MODAL ── */}
+      <PolicyViewerModal
+        isOpen={showPoliciesModal}
+        onClose={() => setShowPoliciesModal(false)}
+      />
     </div>
   );
 }

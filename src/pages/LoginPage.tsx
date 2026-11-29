@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Mail, Lock, User, AlertCircle } from 'lucide-react';
+import { Mail, Lock, User, AlertCircle, ShieldCheck } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { Button } from '../components/ui/Button';
+import { PolicyViewerModal } from '../components/PolicyOnboardingFlow';
 
 const errorMessages: Record<string, string> = {
   'auth/invalid-credential': 'Invalid email or password.',
@@ -29,6 +30,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showPoliciesModal, setShowPoliciesModal] = useState(false);
 
   const { signIn, signUp, signInGoogle } = useAuth();
   const navigate = useNavigate();
@@ -56,6 +58,10 @@ export default function LoginPage() {
       if (isLogin) {
         await signIn(cleanEmail, password);
       } else {
+        try {
+          localStorage.setItem('hf_policy_onboarding_pending', 'true');
+          window.dispatchEvent(new Event('hf_policy_onboarding_changed'));
+        } catch {}
         await signUp(name.trim(), cleanEmail, password);
       }
       handlePostLoginRedirect(cleanEmail);
@@ -70,6 +76,12 @@ export default function LoginPage() {
     setError(null);
     setGoogleLoading(true);
     try {
+      if (!isLogin) {
+        try {
+          localStorage.setItem('hf_policy_onboarding_pending', 'true');
+          window.dispatchEvent(new Event('hf_policy_onboarding_changed'));
+        } catch {}
+      }
       const signedInEmail = await signInGoogle();
       handlePostLoginRedirect(signedInEmail || (window as any)._lastGoogleEmail || '');
     } catch (err: any) {
@@ -254,8 +266,31 @@ export default function LoginPage() {
               ? 'Continue with Google'
               : 'Sign up with Google'}
           </button>
+
+          {/* Policies & Terms Footer Link */}
+          <div className="mt-5 pt-4 border-t border-gray-100 flex flex-col items-center gap-1.5 text-center">
+            <button
+              type="button"
+              onClick={() => setShowPoliciesModal(true)}
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#522D60] hover:underline cursor-pointer"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Privacy Policy, Terms of Use & Camera Permissions</span>
+            </button>
+            <p className="text-[11px] text-gray-400">
+              {!isLogin
+                ? 'New accounts review 3 quick policy cards upon sign-up.'
+                : 'Protected by HisaabFlow multi-shop data isolation.'}
+            </p>
+          </div>
         </div>
       </motion.div>
+
+      <PolicyViewerModal
+        isOpen={showPoliciesModal}
+        onClose={() => setShowPoliciesModal(false)}
+      />
     </div>
   );
 }
+

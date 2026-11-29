@@ -679,6 +679,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       enableSupplierKhata: false,
       subscriptionStatus: initialSubStatus,
       trialUsed: false,
+      policiesAccepted: false,
     };
 
     setShopProfile(newProfile);
@@ -692,6 +693,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem('cached_trial_ends_at', '');
       localStorage.setItem('cached_subscription_ends_at', '');
       localStorage.setItem('cached_trial_used', 'false');
+      localStorage.setItem('hf_policy_onboarding_pending', 'true');
     } catch {}
 
     await loadUserProfile(firebaseUser, cleanName).catch(console.warn);

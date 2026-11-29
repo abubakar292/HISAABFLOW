@@ -4,11 +4,33 @@ import { useAuth } from '../contexts/AuthContext';
 import AppLoader from '../components/AppLoader';
 import { evaluateSubscriptionAccess } from '../utils/multiTenantService';
 import SubscriptionPage from '../pages/SubscriptionPage';
+import { PolicyOnboardingFlow } from './PolicyOnboardingFlow';
 
 export function ProtectedRoute() {
-  const { user, shopProfile, loading, isMasterAdmin } = useAuth();
+  const { user, shopProfile, loading, isMasterAdmin, updateProfileData } = useAuth();
   const location = useLocation();
   const [, setTick] = useState(0);
+  const [pendingOnboardingFlag, setPendingOnboardingFlag] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('hf_policy_onboarding_pending') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  // Listen for manual replay trigger from Store Settings or Login Sign-Up
+  useEffect(() => {
+    const syncFlag = () => {
+      try {
+        setPendingOnboardingFlag(localStorage.getItem('hf_policy_onboarding_pending') === 'true');
+      } catch {
+        setPendingOnboardingFlag(false);
+      }
+    };
+    syncFlag();
+    window.addEventListener('hf_policy_onboarding_changed', syncFlag);
+    return () => window.removeEventListener('hf_policy_onboarding_changed', syncFlag);
+  }, [user?.uid]);
 
   // Re-evaluate time-based trial or monthly subscription expiry every 30 seconds while tab is open
   useEffect(() => {
@@ -19,7 +41,7 @@ export function ProtectedRoute() {
   }, []);
 
   if (loading && !user) return <AppLoader isLoading={true} />;
-  
+
   if (!user) return <Navigate to="/login" replace />;
 
   // Super Admin credentials have exclusive access to Admin Panel (/super-admin); POS is not available
@@ -27,7 +49,37 @@ export function ProtectedRoute() {
     return <Navigate to="/super-admin" replace />;
   }
 
-  // Enforce Subscription & 2-Day Free Trial Gate for client accounts
+  // 1. Sequential 3-Step Policy Consent & Animated Welcome to HISAABFLOW Onboarding Gate for New Sign-Ups
+  const needsPolicyOnboarding =
+    !isMasterAdmin &&
+    (pendingOnboardingFlag || shopProfile?.policiesAccepted === false);
+
+  if (needsPolicyOnboarding) {
+    return (
+      <PolicyOnboardingFlow
+        shopName={shopProfile?.shopName}
+        ownerName={shopProfile?.ownerName || user.displayName || undefined}
+        onComplete={async () => {
+          const acceptedAt = new Date().toISOString();
+          try {
+            localStorage.removeItem('hf_policy_onboarding_pending');
+            localStorage.setItem('hf_policies_accepted_at', acceptedAt);
+          } catch {}
+          setPendingOnboardingFlag(false);
+          try {
+            await updateProfileData({
+              policiesAccepted: true,
+              policiesAcceptedAt: acceptedAt,
+            });
+          } catch {
+            // ignore offline error
+          }
+        }}
+      />
+    );
+  }
+
+  // 2. Enforce Subscription & Free Trial Gate for client accounts
   if (!isMasterAdmin) {
     const access = evaluateSubscriptionAccess(shopProfile, isMasterAdmin);
     if (access.isLocked) {
@@ -42,10 +94,8 @@ export function PublicRoute() {
   const { user, loading, isMasterAdmin } = useAuth();
 
   if (loading && !user) return <AppLoader isLoading={true} />;
-  
+
   if (user) return <Navigate to={isMasterAdmin ? '/super-admin' : '/dashboard'} replace />;
 
   return <Outlet />;
 }
-
-

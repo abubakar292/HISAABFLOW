@@ -24,6 +24,7 @@ import SuperAdminPage from './pages/SuperAdminPage';
 import Layout from './components/layout/Layout';
 import { pinLockService } from './utils/pinLockService';
 import { PinLockOverlay } from './components/PinLockOverlay';
+import { PublicPrivacyPolicyPage } from './components/PolicyOnboardingFlow';
 
 function PinLockGate({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
@@ -129,6 +130,8 @@ export default function App() {
           <AppBootstrap>
           <Router>
             <Routes>
+              <Route path="/privacy-policy" element={<PublicPrivacyPolicyPage />} />
+
               <Route element={<PublicRoute />}>
                 <Route path="/login" element={<LoginPage />} />
               </Route>
