@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { Button } from '../components/ui/Button';
 import { PolicyViewerModal } from '../components/PolicyOnboardingFlow';
+import { LanguageTogglePill } from '../contexts/LanguageContext';
 
 const errorMessages: Record<string, string> = {
   'auth/invalid-credential': 'Invalid email or password.',
@@ -109,6 +110,14 @@ export default function LoginPage() {
         className="w-full max-w-md p-2 relative z-10"
       >
         <div className="rounded-3xl bg-white border border-gray-100 shadow-[0_20px_60px_rgba(82,45,96,0.25)] p-6 sm:p-8">
+          {/* Top Language Toggle (English / اردو) */}
+          <div className="flex items-center justify-between mb-4">
+            <span className="text-[11px] font-bold text-gray-400">
+              Language / زبان
+            </span>
+            <LanguageTogglePill />
+          </div>
+
           {/* Logo & Header */}
           <div className="flex flex-col items-center mb-6 text-center">
             <div className="w-16 h-16 rounded-2xl bg-white shadow-md border border-gray-100 p-2 mb-3 flex items-center justify-center">
@@ -126,13 +135,13 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {/* Clean Tabs */}
-          <div className="flex bg-gray-100 rounded-xl p-1 mb-5 border border-gray-200/80">
+          {/* Clean 3D Jelly Tabs */}
+          <div className="flex bg-gray-100 rounded-full p-1 mb-5 border border-gray-200/80 shadow-inner">
             <button
               type="button"
               onClick={() => { setIsLogin(true); setError(null); }}
-              className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                isLogin ? 'bg-[#522D60] text-white shadow-sm' : 'text-gray-500 hover:text-gray-900'
+              className={`flex-1 py-2 text-xs font-extrabold rounded-full transition-all cursor-pointer ${
+                isLogin ? 'jelly-btn-primary text-white' : 'text-gray-500 hover:text-gray-900'
               }`}
             >
               Sign In
@@ -140,8 +149,8 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={() => { setIsLogin(false); setError(null); }}
-              className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                !isLogin ? 'bg-[#522D60] text-white shadow-sm' : 'text-gray-500 hover:text-gray-900'
+              className={`flex-1 py-2 text-xs font-extrabold rounded-full transition-all cursor-pointer ${
+                !isLogin ? 'jelly-btn-primary text-white' : 'text-gray-500 hover:text-gray-900'
               }`}
             >
               Sign Up
@@ -220,7 +229,7 @@ export default function LoginPage() {
             <div className="pt-2">
               <Button
                 type="submit"
-                className="w-full bg-[#522D60] hover:bg-[#42244D] text-white border-none shadow-md cursor-pointer font-bold py-2.5 rounded-xl"
+                className="w-full font-extrabold py-3"
                 size="lg"
                 isLoading={loading}
                 disabled={loading || googleLoading}
@@ -239,7 +248,7 @@ export default function LoginPage() {
           <button
             type="button"
             disabled={loading || googleLoading}
-            className="w-full mt-4 flex items-center justify-center gap-3 py-2.5 px-4 bg-white border border-gray-200 rounded-xl text-xs font-bold text-gray-700 hover:bg-gray-50 transition-colors shadow-2xs cursor-pointer active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed"
+            className="jelly-btn-secondary w-full mt-4 flex items-center justify-center gap-3 py-2.5 px-4 text-xs font-extrabold transition-all cursor-pointer active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed"
             onClick={handleGoogleSignIn}
           >
             <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">

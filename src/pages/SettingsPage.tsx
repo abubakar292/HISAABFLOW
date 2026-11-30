@@ -6,13 +6,14 @@ import {
   RefreshCw, HardDrive, Cloud, AlertTriangle,
   Upload, Trash2, Image as ImageIcon, Camera, CheckCircle2, Eye, Receipt,
   Volume2, VolumeX, Bell, Lock, KeyRound, CreditCard, Clock, ShieldCheck, Calendar,
-  FileCheck2
+  FileCheck2, Languages
 } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext';
 import { Modal } from '../components/ui/Modal';
 import { pinLockService } from '../utils/pinLockService';
 import { PinLockModal } from '../components/PinLockModal';
 import { PolicyViewerModal } from '../components/PolicyOnboardingFlow';
+import { LanguageTogglePill } from '../contexts/LanguageContext';
 import { 
   syncShopBackupToMasterCloud, 
   syncShopBackupToGoogleDrive,
@@ -966,6 +967,29 @@ export default function SettingsPage() {
                 <span className="text-[10px] text-gray-400 mt-0.5">Polite warning</span>
               </button>
             </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ── 2B. APP LANGUAGE (ENGLISH / اردو) ── */}
+      <div className="bg-white rounded-2xl border border-gray-100 shadow-card overflow-hidden">
+        <div className="px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-purple-50 text-[#522D60] flex items-center justify-center font-bold shrink-0">
+              <Languages className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="font-bold text-gray-900 text-xs sm:text-sm">
+                App Language (English / اردو)
+              </h2>
+              <p className="text-[11px] text-gray-400">
+                Switch the entire application interface between English and Urdu
+              </p>
+            </div>
+          </div>
+
+          <div className="shrink-0 self-start sm:self-center">
+            <LanguageTogglePill />
           </div>
         </div>
       </div>

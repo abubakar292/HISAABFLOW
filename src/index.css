@@ -1,14 +1,17 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap');
 @import "tailwindcss";
 @config "../tailwind.config.js";
 
 @layer base {
   * { box-sizing: border-box; }
   body {
-    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    font-family: 'Plus Jakarta Sans', 'Inter', 'Noto Sans Arabic', system-ui, sans-serif;
     background-color: #FFFFFF;
     color: #1A1A24;
     -webkit-font-smoothing: antialiased;
+  }
+  html.lang-ur body {
+    font-family: 'Noto Sans Arabic', 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
   }
   :root {
     --color-primary: #522D60;
@@ -40,6 +43,113 @@
   }
   .top-safe {
     top: env(safe-area-inset-top, 0px);
+  }
+
+  /* ── 3D JELLY BUTTON STYLES (Brand Plum #522D60 & Variants) ── */
+  .jelly-btn-primary {
+    position: relative;
+    overflow: hidden;
+    border-radius: 9999px !important;
+    background: linear-gradient(180deg, #7A438E 0%, #5B316B 48%, #452352 100%) !important;
+    color: #FFFFFF !important;
+    border: 1.5px solid #351940 !important;
+    box-shadow:
+      inset 0 1.5px 2px rgba(255, 255, 255, 0.35),
+      inset 0 -3px 6px rgba(28, 11, 36, 0.5),
+      0 4px 10px -2px rgba(82, 45, 96, 0.38),
+      0 2px 4px rgba(0, 0, 0, 0.14) !important;
+    text-shadow: 0 1px 2px rgba(26, 10, 33, 0.5);
+  }
+
+  /* Subtle top specular light bar (sits near top rim without touching button text) */
+  .jelly-btn-primary::before,
+  .jelly-btn-danger::before {
+    content: '';
+    position: absolute;
+    top: 2.5px;
+    left: 16%;
+    right: 16%;
+    height: 22%;
+    border-radius: 9999px;
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.34) 0%,
+      rgba(255, 255, 255, 0.08) 65%,
+      rgba(255, 255, 255, 0) 100%
+    );
+    pointer-events: none;
+  }
+
+  .jelly-btn-primary:hover:not(:disabled) {
+    background: linear-gradient(180deg, #864C9C 0%, #653776 48%, #4E285C 100%) !important;
+    box-shadow:
+      inset 0 1.5px 2.5px rgba(255, 255, 255, 0.42),
+      inset 0 -3px 6px rgba(28, 11, 36, 0.45),
+      0 6px 14px -2px rgba(82, 45, 96, 0.45),
+      0 3px 5px rgba(0, 0, 0, 0.16) !important;
+  }
+
+  .jelly-btn-primary:active:not(:disabled) {
+    transform: translateY(1px) scale(0.985);
+    box-shadow:
+      inset 0 2px 5px rgba(28, 11, 36, 0.55),
+      0 2px 5px rgba(82, 45, 96, 0.28) !important;
+  }
+
+  /* 3D Jelly Secondary Button (Clean White/Pearl with Soft Plum 3D Bevel) */
+  .jelly-btn-secondary {
+    position: relative;
+    overflow: hidden;
+    border-radius: 9999px !important;
+    background: linear-gradient(180deg, #FFFFFF 0%, #F8F5FA 58%, #EFE8F4 100%) !important;
+    color: #3E2149 !important;
+    border: 1.5px solid #D3C2DC !important;
+    box-shadow:
+      inset 0 1.5px 2px rgba(255, 255, 255, 0.8),
+      inset 0 -2.5px 4px rgba(82, 45, 96, 0.1),
+      0 3px 8px -2px rgba(82, 45, 96, 0.1),
+      0 1px 2px rgba(0, 0, 0, 0.05) !important;
+  }
+
+  .jelly-btn-secondary::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 16%;
+    right: 16%;
+    height: 22%;
+    border-radius: 9999px;
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.7) 0%,
+      rgba(255, 255, 255, 0) 100%
+    );
+    pointer-events: none;
+  }
+
+  .jelly-btn-secondary:hover:not(:disabled) {
+    background: linear-gradient(180deg, #FFFFFF 0%, #F3ECF7 55%, #E5D9EC 100%) !important;
+    border-color: #BFA6CD !important;
+  }
+
+  /* 3D Jelly Danger Button */
+  .jelly-btn-danger {
+    position: relative;
+    overflow: hidden;
+    border-radius: 9999px !important;
+    background: linear-gradient(180deg, #F43F5E 0%, #E11D48 48%, #BE123C 100%) !important;
+    color: #FFFFFF !important;
+    border: 1.5px solid #881337 !important;
+    box-shadow:
+      inset 0 1.5px 2px rgba(255, 255, 255, 0.35),
+      inset 0 -3px 6px rgba(76, 5, 25, 0.5),
+      0 4px 10px -2px rgba(225, 29, 72, 0.34),
+      0 2px 4px rgba(0, 0, 0, 0.14) !important;
+    text-shadow: 0 1px 2px rgba(76, 5, 25, 0.45);
+  }
+
+  .jelly-btn-ghost {
+    border-radius: 9999px !important;
   }
 
   /* Glassmorphism Capsule Navbar */

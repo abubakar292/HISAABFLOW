@@ -125,6 +125,9 @@ export function clearAllLocalDbCaches() {
       'expenses',
       'khata',
       'khataTransactions',
+      'suppliers',
+      'supplierTransactions',
+      'imeiClaims',
       'purchases',
       'backups',
     ];
@@ -243,9 +246,15 @@ async function downloadRemoteCollectionJson(
           return parsed;
         }
       }
+      return {};
+    }
+
+    // If the collection file has not been created yet (404 / 400), return empty object without a second network request
+    if (res.status === 404 || res.status === 400) {
+      return {};
     }
   } catch {
-    // Fallback to SDK download if direct fetch had a network hiccup
+    // Fallback to SDK download only if direct fetch had a network exception
   }
 
   try {
@@ -539,34 +548,6 @@ async function ensureCollectionLoaded(colName: string): Promise<Map<string, Reco
         loadedCollections.add(colName);
         return map;
       }
-
-      // 2. Fallback: Try loading from PostgreSQL table if Storage file doesn't exist yet
-      if (pgTableStatus.get(colName) !== false) {
-        const { data: rows, error: pgErr } = await supabaseAdmin
-          .from(colName)
-          .select('id, shop_id, user_id, user_email, data, created_at, updated_at');
-
-        if (!pgErr && Array.isArray(rows)) {
-          pgTableStatus.set(colName, true);
-          if (rows.length > 0) {
-            map.clear();
-            for (const row of rows) {
-              const docData = {
-                ...(row.data || {}),
-                ...(row.shop_id ? { shopId: row.shop_id } : {}),
-                ...(row.user_id ? { userId: row.user_id } : {}),
-                ...(row.user_email ? { userEmail: row.user_email } : {}),
-              };
-              map.set(String(row.id), reviveDates(docData));
-            }
-            saveLocalCache(colName, map);
-            loadedCollections.add(colName);
-            return map;
-          }
-        } else if (pgErr) {
-          pgTableStatus.set(colName, false);
-        }
-      }
     } catch (err) {
       console.warn(`Supabase load notice for ${colName}:`, err);
     } finally {
@@ -723,32 +704,6 @@ async function persistCollectionToSupabase(
           cacheControl: '0',
         })
         .catch(() => {});
-    }
-
-    // 4. Mirror to PostgreSQL Table Editor if table exists
-    if (pgTableStatus.get(colName) !== false) {
-      const rows = Array.from(map.entries()).map(([docId, docData]) => {
-        const clean = serializeDates(docData);
-        return {
-          id: docId,
-          shop_id: clean.shopId || null,
-          user_id: clean.userId || clean.ownerUid || clean.uid || null,
-          user_email: clean.userEmail || clean.ownerEmail || clean.email || null,
-          data: clean,
-          updated_at: new Date().toISOString(),
-        };
-      });
-
-      if (rows.length > 0) {
-        const { error: pgErr } = await supabaseAdmin
-          .from(colName)
-          .upsert(rows, { onConflict: 'id' });
-        if (pgErr) {
-          pgTableStatus.set(colName, false);
-        } else {
-          pgTableStatus.set(colName, true);
-        }
-      }
     }
   } catch (err) {
     console.warn(`Supabase persist notice for ${colName}:`, err);

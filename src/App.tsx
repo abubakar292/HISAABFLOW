@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ToastProvider } from './contexts/ToastContext';
 import { ConfirmProvider } from './contexts/ConfirmContext';
+import { LanguageProvider } from './contexts/LanguageContext';
 import { ProtectedRoute, PublicRoute } from './components/ProtectedRoute';
 import AppLoader from './components/AppLoader';
 import LoginPage from './pages/LoginPage';
@@ -124,11 +125,12 @@ function OptionalFeatureRoute({
 
 export default function App() {
   return (
-    <ToastProvider>
-      <ConfirmProvider>
-        <AuthProvider>
-          <AppBootstrap>
-          <Router>
+    <LanguageProvider>
+      <ToastProvider>
+        <ConfirmProvider>
+          <AuthProvider>
+            <AppBootstrap>
+            <Router>
             <Routes>
               <Route path="/privacy-policy" element={<PublicPrivacyPolicyPage />} />
 
@@ -185,5 +187,6 @@ export default function App() {
       </AuthProvider>
       </ConfirmProvider>
     </ToastProvider>
+    </LanguageProvider>
   );
 }

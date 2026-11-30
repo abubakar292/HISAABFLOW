@@ -6,6 +6,7 @@ import { useState, useEffect } from 'react';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { isDocForShop } from '../../utils/multiTenantService';
+import { PWAInstallButton } from '../PWAInstallButton';
 
 interface NavbarProps {
   onMenuClick?: () => void;
@@ -95,6 +96,7 @@ export function Navbar({ onMenuClick, showMenuButton }: NavbarProps) {
 
       {/* Right actions */}
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <PWAInstallButton />
 
         {/* Quick 1-Click IMEI Warranty & Claim Checker Button (Only shown when enabled in Settings) */}
         {!isSuperAdminRoute && Boolean(shopProfile?.enableImeiCheck) && (

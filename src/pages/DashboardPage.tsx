@@ -340,17 +340,17 @@ export default function DashboardPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => navigate('/quick-sale')}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-500 text-obsidian transition-all active:scale-95 shadow-xs cursor-pointer"
+            className="jelly-btn-secondary flex items-center gap-1.5 px-4 py-2 text-xs font-extrabold transition-all active:scale-95 cursor-pointer"
           >
-            <Zap className="w-3.5 h-3.5 fill-current" />
-            <span>Quick Sale</span>
+            <Zap className="w-3.5 h-3.5 text-[#522D60] fill-current relative z-10" />
+            <span className="relative z-10">Quick Sale</span>
           </button>
           <button
             onClick={() => navigate('/purchase-mobile')}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#522D60] text-white hover:bg-[#42244D] transition-all active:scale-95 shadow-xs cursor-pointer"
+            className="jelly-btn-primary flex items-center gap-1.5 px-4 py-2 text-xs font-extrabold transition-all active:scale-95 cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Stock</span>
+            <Plus className="w-3.5 h-3.5 relative z-10" />
+            <span className="relative z-10">Add Stock</span>
           </button>
         </div>
       </div>
@@ -475,10 +475,10 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => navigate('/khata')}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#FAF5FC] hover:bg-[#F3E8FA] text-[#522D60] transition-colors cursor-pointer shrink-0"
+              className="jelly-btn-secondary inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-extrabold transition-all cursor-pointer shrink-0"
             >
-              <span>Open Khata</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <span className="relative z-10">Open Khata</span>
+              <ArrowRight className="w-3.5 h-3.5 relative z-10" />
             </button>
           </div>
         </div>

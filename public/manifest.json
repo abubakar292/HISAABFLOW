@@ -1,32 +1,81 @@
 {
   "id": "/",
-  "name": "HISAABFLOW",
+  "name": "HISAABFLOW — Smart Mobile Shop POS & Khata",
   "short_name": "HISAABFLOW",
-  "description": "HISAABFLOW — Modern Mobile Shop POS, Accounting & Inventory System",
+  "description": "Smart POS, 15-Digit IMEI Tracking, Used Phone Verification & Digital Customer Khata Operating System for Mobile Shops.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#FFFFFF",
+  "display_override": ["standalone", "window-controls-overlay"],
+  "background_color": "#140D19",
   "theme_color": "#522D60",
-  "orientation": "portrait",
+  "orientation": "portrait-primary",
+  "dir": "ltr",
+  "lang": "en",
+  "categories": ["business", "finance", "productivity"],
+  "prefer_related_applications": false,
+  "launch_handler": {
+    "client_mode": ["navigate-existing", "auto"]
+  },
   "icons": [
     {
-      "src": "/logo.png",
+      "src": "/pwa-192x192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/logo.png",
+      "src": "/pwa-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/logo.png",
+      "src": "/pwa-maskable-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Quick Sale",
+      "short_name": "Quick Sale",
+      "description": "Create an instant mobile phone sale & receipt",
+      "url": "/quick-sale",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Purchase Mobile",
+      "short_name": "Add Stock",
+      "description": "Add new or used mobile stock to inventory",
+      "url": "/purchase-mobile",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Customer Khata",
+      "short_name": "Khata",
+      "description": "Open customer credit ledger and due recoveries",
+      "url": "/khata",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }
