@@ -27,6 +27,7 @@ import { pinLockService } from './utils/pinLockService';
 import { PinLockOverlay } from './components/PinLockOverlay';
 import { PublicPrivacyPolicyPage } from './components/PolicyOnboardingFlow';
 import DeleteAccountPage from './pages/DeleteAccountPage';
+import PlayStoreKitPage from './pages/PlayStoreKitPage';
 
 function PinLockGate({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
@@ -135,6 +136,8 @@ export default function App() {
             <Routes>
               <Route path="/privacy-policy" element={<PublicPrivacyPolicyPage />} />
               <Route path="/delete-account" element={<DeleteAccountPage />} />
+              <Route path="/delete-data" element={<DeleteAccountPage />} />
+              <Route path="/play-store-kit" element={<PlayStoreKitPage />} />
 
               <Route element={<PublicRoute />}>
                 <Route path="/login" element={<LoginPage />} />

@@ -1175,3 +1175,71 @@ export async function purgeAllShopDataForAccount(
     }
   }
 }
+
+/**
+ * Deletes only business/store records (mobiles, sales, bills, khata, expenses, suppliers, backups)
+ * for an account while keeping the user account (`users`) and shop profile (`shops`) active.
+ * Satisfies Google Play Console's "Delete data without deleting account" requirement.
+ */
+export async function purgeShopRecordsOnly(
+  email?: string,
+  uid?: string,
+  shopId?: string
+): Promise<number> {
+  const cleanEmail = (email || '').toLowerCase().trim();
+  const derivedShopId = shopId || (uid ? `shop_${uid.slice(0, 8)}` : '');
+  let totalDeleted = 0;
+
+  const businessDataCollections = [
+    'mobiles',
+    'sales',
+    'bills',
+    'khata',
+    'khataTransactions',
+    'suppliers',
+    'supplierTransactions',
+    'imeiClaims',
+    'expenses',
+    'backups',
+  ];
+
+  for (const colName of businessDataCollections) {
+    try {
+      const map = await ensureCollectionLoaded(colName);
+      const removedIds: string[] = [];
+
+      for (const [docId, docData] of Array.from(map.entries())) {
+        const docEmail = String(
+          docData?.userEmail || docData?.ownerEmail || docData?.email || ''
+        )
+          .toLowerCase()
+          .trim();
+        const matchesEmail = cleanEmail && docEmail === cleanEmail;
+        const matchesUid =
+          uid && (docData?.userId === uid || docData?.ownerUid === uid || docData?.uid === uid);
+        const matchesShopId = derivedShopId && docData?.shopId === derivedShopId;
+
+        if (matchesEmail || matchesUid || matchesShopId) {
+          map.delete(docId);
+          markDocDeleted(colName, docId);
+          removedIds.push(docId);
+          totalDeleted++;
+          if (pgTableStatus.get(colName) !== false) {
+            supabaseAdmin.from(colName).delete().eq('id', docId).then(() => {});
+          }
+        }
+      }
+
+      if (removedIds.length > 0) {
+        notifyCollectionListeners(colName);
+        broadcastDocMutation(colName, undefined, removedIds);
+        schedulePersistCollection(colName);
+      }
+    } catch {
+      // ignore individual collection errors
+    }
+  }
+
+  return totalDeleted;
+}
+

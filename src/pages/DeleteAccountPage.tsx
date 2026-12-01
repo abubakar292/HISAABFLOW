@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   ArrowLeft,
   Trash2,
@@ -15,27 +15,41 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { Button } from '../components/ui/Button';
-import { purgeAllShopDataForAccount, clearAllLocalDbCaches } from '../lib/supabaseDb';
+import {
+  purgeAllShopDataForAccount,
+  purgeShopRecordsOnly,
+  clearAllLocalDbCaches,
+} from '../lib/supabaseDb';
 import { downloadShopBackupLocally } from '../utils/googleDriveBackup';
 import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
 export default function DeleteAccountPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, shopProfile, logout } = useAuth();
   const { success, error, toast } = useToast();
 
-  // State for logged-in instant account deletion
+  // Default to 'data_only' if user navigated to /delete-data, otherwise 'full_account'
+  const isDeleteDataUrl = location.pathname.includes('delete-data');
+  const [deletionScope, setDeletionScope] = useState<'full_account' | 'data_only'>(
+    isDeleteDataUrl ? 'data_only' : 'full_account'
+  );
+
+  // State for logged-in instant account/data deletion
   const [confirmText, setConfirmText] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
   const [isDownloadingBackup, setIsDownloadingBackup] = useState(false);
 
-  // State for logged-out self-service web account deletion (Google Play requirement)
+  // State for logged-out self-service web account/data deletion (Google Play requirement)
   const [emailInput, setEmailInput] = useState('');
   const [reasonInput, setReasonInput] = useState('');
   const [webConfirmText, setWebConfirmText] = useState('');
   const [isWebDeleting, setIsWebDeleting] = useState(false);
-  const [deletionSuccessInfo, setDeletionSuccessInfo] = useState<string | null>(null);
+  const [deletionSuccessInfo, setDeletionSuccessInfo] = useState<{
+    email: string;
+    scope: 'full_account' | 'data_only';
+  } | null>(null);
 
   const handleDownloadBackupBeforeDelete = async () => {
     if (!shopProfile?.shopId) return;
@@ -55,7 +69,7 @@ export default function DeleteAccountPage() {
     if (!user?.email) return;
 
     if (confirmText.trim().toUpperCase() !== 'DELETE') {
-      error('Please type DELETE in the confirmation box to permanently delete your account.');
+      error('Please type DELETE in the confirmation box to proceed.');
       return;
     }
 
@@ -65,13 +79,22 @@ export default function DeleteAccountPage() {
       const targetUid = user.uid;
       const targetShopId = shopProfile?.shopId || (targetUid ? `shop_${targetUid.slice(0, 8)}` : '');
 
-      await purgeAllShopDataForAccount(targetEmail, targetUid, targetShopId);
-      clearAllLocalDbCaches();
-      setDeletionSuccessInfo(targetEmail);
-      success('Your store account and all associated cloud data have been permanently deleted.');
-      await logout();
+      if (deletionScope === 'data_only') {
+        const deletedCount = await purgeShopRecordsOnly(targetEmail, targetUid, targetShopId);
+        setDeletionSuccessInfo({ email: targetEmail, scope: 'data_only' });
+        setConfirmText('');
+        success(
+          `Deleted ${deletedCount} store records (stock, sales, bills, expenses, Khata). Your login account remains active.`
+        );
+      } else {
+        await purgeAllShopDataForAccount(targetEmail, targetUid, targetShopId);
+        clearAllLocalDbCaches();
+        setDeletionSuccessInfo({ email: targetEmail, scope: 'full_account' });
+        success('Your store account and all associated cloud data have been permanently deleted.');
+        await logout();
+      }
     } catch (err: any) {
-      error(err.message || 'Failed to delete account. Please try again.');
+      error(err.message || 'Failed to delete records. Please try again.');
     } finally {
       setIsDeleting(false);
     }
@@ -85,13 +108,12 @@ export default function DeleteAccountPage() {
       return;
     }
     if (webConfirmText.trim().toUpperCase() !== 'DELETE') {
-      error('Please type DELETE to confirm permanent account and data deletion.');
+      error('Please type DELETE to confirm permanent deletion.');
       return;
     }
 
     setIsWebDeleting(true);
     try {
-      // Locate any matching user or shop profile by email
       let matchedUid: string | undefined;
       let matchedShopId: string | undefined;
 
@@ -119,14 +141,21 @@ export default function DeleteAccountPage() {
         // Proceed with email-based purge even if lookup has no prior index
       }
 
-      await purgeAllShopDataForAccount(targetEmail, matchedUid, matchedShopId);
-      setDeletionSuccessInfo(targetEmail);
+      if (deletionScope === 'data_only') {
+        await purgeShopRecordsOnly(targetEmail, matchedUid, matchedShopId);
+        setDeletionSuccessInfo({ email: targetEmail, scope: 'data_only' });
+        toast('All store data records deleted while keeping your account login active.', 'success');
+      } else {
+        await purgeAllShopDataForAccount(targetEmail, matchedUid, matchedShopId);
+        setDeletionSuccessInfo({ email: targetEmail, scope: 'full_account' });
+        toast('Account and all store records permanently deleted.', 'success');
+      }
+
       setEmailInput('');
       setReasonInput('');
       setWebConfirmText('');
-      toast('Account and all store records permanently deleted.', 'success');
     } catch (err: any) {
-      error(err.message || 'Could not process account deletion request.');
+      error(err.message || 'Could not process deletion request.');
     } finally {
       setIsWebDeleting(false);
     }
@@ -145,10 +174,10 @@ export default function DeleteAccountPage() {
             />
             <div className="min-w-0">
               <h1 className="text-base sm:text-xl font-black text-gray-900 tracking-tight truncate">
-                HISAABFLOW — Manage & Delete Account
+                HISAABFLOW — Account & Data Deletion Portal
               </h1>
               <p className="text-xs text-[#522D60] font-bold">
-                Official Account & Store Data Deletion Portal (com.hisaabflow.pos)
+                Delete Store Data Only or Delete Full Account (com.hisaabflow.pos)
               </p>
             </div>
           </div>
@@ -171,18 +200,31 @@ export default function DeleteAccountPage() {
             <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
             <div className="space-y-1">
               <h2 className="text-sm font-extrabold text-emerald-900">
-                Account & Store Data Permanently Deleted
+                {deletionSuccessInfo.scope === 'data_only'
+                  ? 'Store Data Records Cleared (Account Kept Active)'
+                  : 'Account & Store Data Permanently Deleted'}
               </h2>
               <p className="text-xs text-emerald-800 leading-relaxed">
-                All account credentials, shop profile settings, mobile inventory, sales invoices,
-                expenses, and Khata ledgers associated with <strong>{deletionSuccessInfo}</strong>{' '}
-                have been permanently erased from HisaabFlow cloud servers.
+                {deletionSuccessInfo.scope === 'data_only' ? (
+                  <>
+                    All mobile inventory, sales records, bills, expenses, and customer/supplier Khata
+                    ledgers for <strong>{deletionSuccessInfo.email}</strong> have been permanently
+                    deleted. Your store login account remains active with a fresh workspace.
+                  </>
+                ) : (
+                  <>
+                    All account credentials, shop profile settings, mobile inventory, sales invoices,
+                    expenses, and Khata ledgers associated with{' '}
+                    <strong>{deletionSuccessInfo.email}</strong> have been permanently erased from
+                    HisaabFlow cloud servers.
+                  </>
+                )}
               </p>
             </div>
           </div>
         )}
 
-        {/* Section 1: Active Account Deletion Action (In-App or Web Self-Service) */}
+        {/* Section 1: Choose Deletion Type + Active Form */}
         <div className="bg-white rounded-2xl border border-rose-200/90 shadow-xs overflow-hidden">
           <div className="px-4 sm:px-6 py-4 bg-rose-50/70 border-b border-rose-100 flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
@@ -191,16 +233,82 @@ export default function DeleteAccountPage() {
             <div>
               <h2 className="text-sm sm:text-base font-extrabold text-gray-900">
                 {user
-                  ? `Delete Authenticated Store Account (${user.email})`
-                  : 'Request Immediate Account & Data Deletion'}
+                  ? `Manage Data & Account Deletion (${user.email})`
+                  : 'Self-Service Data & Account Deletion Request'}
               </h2>
               <p className="text-xs text-gray-600">
-                Permanently erase your HisaabFlow account and 100% of your store records
+                Choose whether to delete only your store data or delete your entire account
               </p>
             </div>
           </div>
 
           <div className="p-4 sm:p-6 space-y-5">
+            {/* Scope Selector: Delete Data Only vs Delete Full Account */}
+            <div>
+              <p className="text-xs font-bold text-gray-800 mb-2">
+                Select What You Want to Delete:
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setDeletionScope('data_only')}
+                  className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    deletionScope === 'data_only'
+                      ? 'border-[#522D60] bg-[#FAF5FC] ring-1 ring-[#522D60]'
+                      : 'border-gray-200 bg-white hover:border-gray-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-gray-900">
+                      Option 1: Delete Store Data Only
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                        deletionScope === 'data_only'
+                          ? 'bg-[#522D60] text-white'
+                          : 'bg-gray-100 text-gray-600'
+                      }`}
+                    >
+                      Keep Account
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-gray-600 mt-1 leading-relaxed">
+                    Erases all mobile stock, sales, bills, expenses, and Khata ledgers, while keeping
+                    your email login and shop profile active.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setDeletionScope('full_account')}
+                  className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    deletionScope === 'full_account'
+                      ? 'border-rose-600 bg-rose-50/50 ring-1 ring-rose-600'
+                      : 'border-gray-200 bg-white hover:border-gray-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-gray-900">
+                      Option 2: Delete Entire Account & Data
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                        deletionScope === 'full_account'
+                          ? 'bg-rose-600 text-white'
+                          : 'bg-gray-100 text-gray-600'
+                      }`}
+                    >
+                      Full Erasure
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-gray-600 mt-1 leading-relaxed">
+                    Permanently deletes your login account, shop profile, and 100% of your store
+                    inventory, sales, bills, and Khata records.
+                  </p>
+                </button>
+              </div>
+            </div>
+
             {user ? (
               <>
                 <div className="p-3.5 sm:p-4 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-3">
@@ -210,7 +318,7 @@ export default function DeleteAccountPage() {
                       Signed in as {shopProfile?.shopName || 'Store Owner'} ({user.email})
                     </p>
                     <p className="leading-relaxed">
-                      Before deleting your account, we recommend downloading a complete offline JSON
+                      Before deleting your records, we recommend downloading a complete offline JSON
                       backup of your inventory, bills, and Khata ledgers. Once deleted, cloud data
                       cannot be recovered.
                     </p>
@@ -232,10 +340,16 @@ export default function DeleteAccountPage() {
                   </Button>
                 </div>
 
-                <form onSubmit={handleDeleteAuthenticatedAccount} className="space-y-4 pt-2 border-t border-gray-100">
+                <form
+                  onSubmit={handleDeleteAuthenticatedAccount}
+                  className="space-y-4 pt-2 border-t border-gray-100"
+                >
                   <div>
                     <label className="block text-xs font-bold text-gray-800 mb-1.5">
-                      Type <span className="text-rose-600 font-black">DELETE</span> to confirm permanent deletion
+                      Type <span className="text-rose-600 font-black">DELETE</span> to confirm{' '}
+                      {deletionScope === 'data_only'
+                        ? 'clearing all store data'
+                        : 'permanent account & data deletion'}
                     </label>
                     <input
                       type="text"
@@ -255,7 +369,9 @@ export default function DeleteAccountPage() {
                     className="w-full sm:w-auto justify-center text-xs sm:text-sm font-bold"
                   >
                     <Trash2 className="w-4 h-4 mr-1.5" />
-                    Permanently Delete My Account & Store Data
+                    {deletionScope === 'data_only'
+                      ? 'Clear All Store Data (Keep My Account)'
+                      : 'Permanently Delete My Account & Store Data'}
                   </Button>
                 </form>
               </>
@@ -263,8 +379,9 @@ export default function DeleteAccountPage() {
               <form onSubmit={handleWebAccountDeletion} className="space-y-4">
                 <p className="text-xs text-gray-600 leading-relaxed">
                   Enter the email address registered with your <strong>HISAABFLOW</strong> account to
-                  permanently delete your account profile and all associated store data without
-                  needing to open the mobile app.
+                  {deletionScope === 'data_only'
+                    ? ' delete all store data records while keeping your login account active.'
+                    : ' permanently delete your account profile and all associated store data.'}
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -287,7 +404,8 @@ export default function DeleteAccountPage() {
 
                   <div>
                     <label className="block text-xs font-bold text-gray-700 mb-1">
-                      Type <span className="text-rose-600 font-black">DELETE</span> to Confirm <span className="text-rose-500">*</span>
+                      Type <span className="text-rose-600 font-black">DELETE</span> to Confirm{' '}
+                      <span className="text-rose-500">*</span>
                     </label>
                     <input
                       type="text"
@@ -308,7 +426,7 @@ export default function DeleteAccountPage() {
                     type="text"
                     value={reasonInput}
                     onChange={(e) => setReasonInput(e.target.value)}
-                    placeholder="e.g. Closing shop or switching accounts"
+                    placeholder="e.g. Resetting shop inventory or closing shop"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs sm:text-sm text-gray-900 bg-white focus:outline-none focus:border-[#522D60] focus:ring-1 focus:ring-[#522D60]"
                   />
                 </div>
@@ -326,7 +444,9 @@ export default function DeleteAccountPage() {
                     className="w-full sm:w-auto justify-center text-xs sm:text-sm font-bold"
                   >
                     <Trash2 className="w-4 h-4 mr-1.5" />
-                    Delete Account & All Store Data
+                    {deletionScope === 'data_only'
+                      ? 'Clear Store Data Only (Keep Account)'
+                      : 'Delete Account & All Store Data'}
                   </Button>
                 </div>
               </form>
@@ -342,7 +462,7 @@ export default function DeleteAccountPage() {
             </div>
             <div>
               <h2 className="text-sm sm:text-base font-extrabold text-gray-900">
-                How to Delete Your Account Inside the HISAABFLOW App
+                How to Delete Data or Your Account Inside HISAABFLOW
               </h2>
               <p className="text-xs text-gray-500">
                 Step-by-step guide for Android & Web store owners
@@ -355,10 +475,10 @@ export default function DeleteAccountPage() {
               <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-[#522D60] text-white text-xs font-black">
                 1
               </span>
-              <h3 className="text-xs font-bold text-gray-900">Open Store Settings</h3>
+              <h3 className="text-xs font-bold text-gray-900">Delete Individual Records</h3>
               <p className="text-xs text-gray-600 leading-relaxed">
-                Sign in to HISAABFLOW and tap <strong>Store Settings</strong> from the sidebar or
-                bottom menu.
+                You can delete any individual mobile stock item, expense, or Khata entry anytime
+                using the delete icon inside the app.
               </p>
             </div>
 
@@ -366,10 +486,11 @@ export default function DeleteAccountPage() {
               <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-[#522D60] text-white text-xs font-black">
                 2
               </span>
-              <h3 className="text-xs font-bold text-gray-900">Scroll to Account Management</h3>
+              <h3 className="text-xs font-bold text-gray-900">Clear All Store Data Only</h3>
               <p className="text-xs text-gray-600 leading-relaxed">
-                At the bottom of Store Settings, locate the <strong>Manage & Delete Account</strong>{' '}
-                section and tap <strong>Delete / Manage Account</strong>.
+                Go to <strong>Store Settings → Delete / Manage Account</strong> and choose{' '}
+                <strong>Option 1: Delete Store Data Only</strong> to reset your shop while keeping
+                your login.
               </p>
             </div>
 
@@ -377,10 +498,10 @@ export default function DeleteAccountPage() {
               <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-[#522D60] text-white text-xs font-black">
                 3
               </span>
-              <h3 className="text-xs font-bold text-gray-900">Confirm Immediate Erasure</h3>
+              <h3 className="text-xs font-bold text-gray-900">Delete Entire Account</h3>
               <p className="text-xs text-gray-600 leading-relaxed">
-                Type <strong>DELETE</strong> and confirm. Your account and all store data are
-                permanently erased immediately.
+                Choose <strong>Option 2: Delete Entire Account & Data</strong>, type{' '}
+                <strong>DELETE</strong>, and confirm for immediate erasure of your account and data.
               </p>
             </div>
           </div>
@@ -410,9 +531,10 @@ export default function DeleteAccountPage() {
                   Data Permanently Deleted Immediately (Zero Retention Period)
                 </p>
                 <p className="text-gray-600 mt-0.5 leading-relaxed">
-                  Owner profile (email, name, phone, shop address, shop logo, profile avatar),
-                  mobile stock & IMEI records, sales transactions, printed invoice history, shop
-                  expenses, customer Khata ledgers, supplier Khata ledgers, and cloud backup files.
+                  Mobile stock & IMEI records, sales transactions, printed invoice history, shop
+                  expenses, customer Khata ledgers, supplier Khata ledgers, and cloud backup files
+                  are erased immediately. If full account deletion is selected, your owner profile
+                  (email, name, phone, shop address, shop logo, profile avatar) is also deleted.
                 </p>
               </div>
             </div>
