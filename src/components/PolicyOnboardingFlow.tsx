@@ -729,16 +729,27 @@ export function PublicPrivacyPolicyPage() {
         ))}
 
         {/* Account & Data Deletion Rights Footer */}
-        <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs p-4 sm:p-6 space-y-2">
-          <h2 className="text-sm font-extrabold text-gray-900">
-            Account Data Export & Deletion Rights
-          </h2>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            Store owners can download a complete offline JSON backup of their inventory, sales,
-            expenses, and Khata records at any time from <strong>Store Settings</strong>. To
-            request complete deletion of your store account and associated cloud records, contact
-            your HisaabFlow administrator or submit a deletion request from your account settings.
-          </p>
+        <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <h2 className="text-sm font-extrabold text-gray-900">
+              Account Data Export & Deletion Rights
+            </h2>
+            <p className="text-xs text-gray-600 leading-relaxed">
+              Store owners can download a complete offline JSON backup of their inventory, sales,
+              expenses, and Khata records at any time from <strong>Store Settings</strong>, or
+              permanently delete their store account and cloud records via our dedicated Account
+              Deletion portal.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => navigate('/delete-account')}
+            className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer w-full sm:w-auto shrink-0 transition-colors"
+          >
+            <span>Delete / Manage Account</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
     </div>

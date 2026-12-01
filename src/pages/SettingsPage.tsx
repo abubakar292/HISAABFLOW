@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { Button } from '../components/ui/Button';
 import { 
@@ -6,7 +7,7 @@ import {
   RefreshCw, HardDrive, Cloud, AlertTriangle,
   Upload, Trash2, Image as ImageIcon, Camera, CheckCircle2, Eye, Receipt,
   Volume2, VolumeX, Bell, Lock, KeyRound, CreditCard, Clock, ShieldCheck, Calendar,
-  FileCheck2, Languages
+  FileCheck2, Languages, UserX, ExternalLink
 } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext';
 import { Modal } from '../components/ui/Modal';
@@ -14,6 +15,7 @@ import { pinLockService } from '../utils/pinLockService';
 import { PinLockModal } from '../components/PinLockModal';
 import { PolicyViewerModal } from '../components/PolicyOnboardingFlow';
 import { LanguageTogglePill } from '../contexts/LanguageContext';
+import { purgeAllShopDataForAccount, clearAllLocalDbCaches } from '../lib/supabaseDb';
 import { 
   syncShopBackupToMasterCloud, 
   syncShopBackupToGoogleDrive,
@@ -36,6 +38,7 @@ import { evaluateSubscriptionAccess } from '../utils/multiTenantService';
 import { format } from 'date-fns';
 
 export default function SettingsPage() {
+  const navigate = useNavigate();
   const { 
     user, 
     logout, 
@@ -1158,27 +1161,57 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {/* ── 6. USER ACCOUNT & SIGN OUT ── */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-card overflow-hidden p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-purple-50 text-[#522D60] flex items-center justify-center font-bold shrink-0">
-            <User className="w-4 h-4" />
+      {/* ── 6. USER ACCOUNT, MANAGE / DELETE ACCOUNT & SIGN OUT ── */}
+      <div className="bg-white rounded-2xl border border-gray-100 shadow-card overflow-hidden p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-purple-50 text-[#522D60] flex items-center justify-center font-bold shrink-0">
+              <User className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-gray-900 truncate">{user?.email || 'Logged In'}</p>
+              <p className="text-[11px] text-gray-400">Authenticated Store Account</p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <p className="text-xs font-bold text-gray-900 truncate">{user?.email || 'Logged In'}</p>
-            <p className="text-[11px] text-gray-400">Authenticated Store Account</p>
+
+          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => navigate('/delete-account')}
+              className="w-full sm:w-auto min-h-[42px] sm:min-h-[36px] justify-center text-xs font-bold"
+            >
+              <UserX className="w-3.5 h-3.5 mr-1.5 text-rose-600" />
+              Delete / Manage Account
+            </Button>
+
+            <Button 
+              onClick={logout} 
+              variant="danger" 
+              size="sm"
+              className="w-full sm:w-auto min-h-[42px] sm:min-h-[36px] justify-center text-xs font-bold"
+            >
+              <LogOut className="w-3.5 h-3.5 mr-1.5" />
+              Sign Out
+            </Button>
           </div>
         </div>
 
-        <Button 
-          onClick={logout} 
-          variant="danger" 
-          size="sm"
-          className="w-full sm:w-auto min-h-[42px] sm:min-h-[36px] justify-center text-xs font-bold"
-        >
-          <LogOut className="w-3.5 h-3.5 mr-1.5" />
-          Sign Out
-        </Button>
+        <div className="pt-3 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-gray-500">
+          <span>
+            Want to permanently remove your store account and cloud records? Use the{' '}
+            <strong className="text-gray-700">Delete / Manage Account</strong> option at any time.
+          </span>
+          <button
+            type="button"
+            onClick={() => navigate('/delete-account')}
+            className="inline-flex items-center gap-1 text-[#522D60] font-bold hover:underline shrink-0 cursor-pointer"
+          >
+            <span>Open Account Deletion Portal</span>
+            <ExternalLink className="w-3 h-3" />
+          </button>
+        </div>
       </div>
 
       {/* RESTORE CONFIRMATION MODAL */}
