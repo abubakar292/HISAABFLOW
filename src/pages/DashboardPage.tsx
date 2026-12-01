@@ -50,6 +50,9 @@ export default function DashboardPage() {
     todaySales: 0,
     totalStockValue: 0,
     totalExpenses: 0,
+    todayExpenses: 0,
+    totalKhataReceivable: 0,
+    activeKhataCustomersCount: 0,
   });
   const [chartData, setChartData] = useState<{ name: string, profit: number }[]>([]);
   const [recentActivity, setRecentActivity] = useState<any[]>([]);
@@ -62,6 +65,9 @@ export default function DashboardPage() {
       todaySales: 0,
       totalStockValue: 0,
       totalExpenses: 0,
+      todayExpenses: 0,
+      totalKhataReceivable: 0,
+      activeKhataCustomersCount: 0,
     });
     setChartData([]);
     setRecentActivity([]);
@@ -169,20 +175,12 @@ export default function DashboardPage() {
       // Today Net Profit = Today Sales Profit - Today Expenses
       const todayNetProfit = todaySalesProfit - todayExpenses;
 
-      setStats({
-        todayNetProfit,
-        totalStock,
-        todaySales,
-        totalStockValue,
-        totalExpenses,
-      });
-
       setChartData(dailyData.map(d => ({ name: d.name, profit: d.profit })));
 
       activities.sort((a, b) => b.date.getTime() - a.date.getTime());
       setRecentActivity(activities.slice(0, 5));
 
-      // Compute Today's Due & Overdue Khata Collections (Wasooli)
+      // Compute Today's Due & Overdue Khata Collections (Wasooli) + Total Khata Receivable
       const txsByKhata = new Map<string, any[]>();
       currentKhataTxs.forEach(tx => {
         if (!tx.khataId) return;
@@ -191,6 +189,9 @@ export default function DashboardPage() {
       });
 
       const dueItems: any[] = [];
+      let totalKhataReceivable = 0;
+      let activeKhataCustomersCount = 0;
+
       currentKhata.forEach(cust => {
         if (cust.type !== 'receivable') return;
         const custTxs = txsByKhata.get(cust.id) || [];
@@ -203,6 +204,9 @@ export default function DashboardPage() {
           : Number(cust.totalBalance || 0);
 
         if (balance <= 0) return;
+
+        totalKhataReceivable += balance;
+        activeKhataCustomersCount += 1;
 
         // Determine active due date from customer doc or latest Udhar transaction with dueDate
         let activeDue = String(cust.nextDueDate || '').trim();
@@ -234,6 +238,17 @@ export default function DashboardPage() {
           isOverdue,
           daysLate,
         });
+      });
+
+      setStats({
+        todayNetProfit,
+        totalStock,
+        todaySales,
+        totalStockValue,
+        totalExpenses,
+        todayExpenses,
+        totalKhataReceivable,
+        activeKhataCustomersCount,
       });
 
       // Sort: Overdue first (most days late, then highest balance), then Due Today (highest balance)
@@ -355,8 +370,8 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* STATS CARDS */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      {/* STATS CARDS (6-Card Responsive Grid: 2 cols mobile, 3 cols tablet/desktop) */}
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
         {[
           { 
             label: "Today's Net Profit", 
@@ -364,14 +379,8 @@ export default function DashboardPage() {
             prefix: 'Rs. ', 
             icon: TrendingUp, 
             color: 'bg-[#522D60]',
-            note: 'Sales Profit − Expenses'
-          },
-          { 
-            label: 'Total Stock Available', 
-            value: stats.totalStock, 
-            icon: Package, 
-            color: 'bg-[#522D60]',
-            note: 'Units in Shop'
+            note: 'Sales Profit − Expenses',
+            path: '/mobile-sales',
           },
           { 
             label: "Today's Gross Sales", 
@@ -379,7 +388,16 @@ export default function DashboardPage() {
             prefix: 'Rs. ', 
             icon: DollarSign, 
             color: 'bg-emerald-600',
-            note: 'Cash & Credit'
+            note: 'Cash & Credit',
+            path: '/mobile-sales',
+          },
+          { 
+            label: 'Total Stock Available', 
+            value: stats.totalStock, 
+            icon: Package, 
+            color: 'bg-[#522D60]',
+            note: 'Units in Shop',
+            path: '/mobiles-stock',
           },
           { 
             label: 'Inventory Valuation', 
@@ -387,20 +405,41 @@ export default function DashboardPage() {
             prefix: 'Rs. ', 
             icon: BarChart3, 
             color: 'bg-gray-800',
-            note: 'Cost value of stock'
-          }
+            note: 'Cost value of stock',
+            path: '/inventory-valuation',
+          },
+          {
+            label: 'Total Khata Receivable',
+            value: stats.totalKhataReceivable,
+            prefix: 'Rs. ',
+            icon: BookOpen,
+            color: 'bg-amber-600',
+            note: 'Market Credit (Udhar)',
+            path: '/khata',
+          },
+          {
+            label: "Today's Shop Expenses",
+            value: stats.todayExpenses,
+            prefix: 'Rs. ',
+            icon: ReceiptText,
+            color: 'bg-rose-600',
+            note: 'Daily Shop Costs',
+            path: '/expenses',
+          },
         ].map((stat, i) => (
           <motion.div
             key={i}
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: i * 0.08, duration: 0.3 }}
-            className="bg-white rounded-2xl p-4 sm:p-5 shadow-card border border-gray-100 relative overflow-hidden"
+            transition={{ delay: i * 0.06, duration: 0.3 }}
+            onClick={() => navigate(stat.path)}
+            className="bg-white rounded-2xl p-4 sm:p-5 shadow-card border border-gray-100 hover:border-[#522D60]/30 hover:shadow-md transition-all relative overflow-hidden cursor-pointer group"
           >
             <div className="flex justify-between items-start mb-3">
-              <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-white ${stat.color} shadow-xs`}>
+              <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-white ${stat.color} shadow-xs group-hover:scale-105 transition-transform`}>
                 <stat.icon className="w-5 h-5" />
               </div>
+              <ArrowRight className="w-4 h-4 text-gray-300 group-hover:text-[#522D60] group-hover:translate-x-0.5 transition-all" />
             </div>
             
             <div>
