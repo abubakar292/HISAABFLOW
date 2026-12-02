@@ -1146,18 +1146,7 @@ export default function SettingsPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => navigate('/play-store-kit')}
-              className="w-full sm:w-auto min-h-[42px] sm:min-h-[36px] justify-center text-xs font-semibold"
-            >
-              <Download className="w-3.5 h-3.5 mr-1.5 text-[#522D60]" />
-              Play Store Graphics & Listing Kit
-            </Button>
-
+          <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
             <Button
               type="button"
               variant="secondary"
