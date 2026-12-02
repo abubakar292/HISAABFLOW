@@ -5,9 +5,10 @@
       "namespace": "android_app",
       "package_name": "com.hisaabflow.pos",
       "sha256_cert_fingerprints": [
+        "76:93:3C:8A:65:C3:FD:F7:2B:8B:96:D7:4E:9A:A7:5F:C4:2D:75:1E:80:7F:25:3A:A8:10:3A:98:94:5E:21:23",
         "EC:57:F5:ED:4E:88:32:5F:70:1F:AF:3D:77:55:2C:20:A8:4F:32:EE:20:2B:20:72:7E:EE:33:49:73:D6:81:22",
-        "E6:C3:37:11:D7:3B:92:70:1A:53:82:1C:F4:1E:B0:8E:BF:AB:CA:66:1E:A6:24:EA:F1:C7:EB:6F:D0:E1:CF:77",
-        "68:07:ED:59:7E:F8:24:C3:87:AF:D5:97:E9:2E:4A:11:4F:5D:05:C6:5E:39:9F:BF:0E:CC:4D:A9:28:36:6A:6A"
+        "68:07:ED:59:7E:F8:24:C3:87:AF:D5:97:E9:2E:4A:11:4F:5D:05:C6:5E:39:9F:BF:0E:CC:4D:A9:28:36:6A:6A",
+        "E6:C3:37:11:D7:3B:92:70:1A:53:82:1C:F4:1E:B0:8E:BF:AB:CA:66:1E:A6:24:EA:F1:C7:EB:6F:D0:E1:CF:77"
       ]
     }
   }
