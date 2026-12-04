@@ -2215,6 +2215,7 @@ export default function SuperAdminPage() {
                         ...adminSecConfig,
                         fingerprintEnrolled: false,
                         fingerprintHash: '',
+                        fingerprintPatternHash: '',
                         webAuthnCredentialId: undefined,
                       });
                       toast('Fingerprint removed from backend.', 'info');
@@ -2284,6 +2285,7 @@ export default function SuperAdminPage() {
                         faceEnrolled: false,
                         faceHash: '',
                         faceDescriptor: [],
+                        faceSamples: [],
                       });
                       toast('Face vector removed from backend.', 'info');
                     }}
@@ -3522,13 +3524,16 @@ export default function SuperAdminPage() {
               ...(payload.webAuthnCredentialId
                 ? { webAuthnCredentialId: payload.webAuthnCredentialId }
                 : {}),
+              ...(payload.fingerprintPatternHash
+                ? { fingerprintPatternHash: payload.fingerprintPatternHash }
+                : {}),
               ...(payload.holdDurationMs
                 ? { fingerprintHoldTargetMs: payload.holdDurationMs }
                 : {}),
             });
             sessionStorage.setItem('hf_superadmin_biometric_unlocked', 'true');
             pushTerminalTrace('TRACE', 'ENROLL_FINGERPRINT::OK', payload.hash);
-            success(`Fingerprint enrolled! Click [ LOCK_NOW ] anytime to test the login gate.`);
+            success(`Fingerprint signature encrypted! Click [ LOCK_NOW ] anytime to test the login gate.`);
           } else {
             persistAdminSecurityConfig({
               ...adminSecConfig,
@@ -3536,10 +3541,11 @@ export default function SuperAdminPage() {
               faceHash: payload.hash,
               faceEnrolledAt: new Date().toISOString(),
               faceDescriptor: payload.faceDescriptor || [],
+              faceSamples: payload.faceSamples || [],
             });
             sessionStorage.setItem('hf_superadmin_biometric_unlocked', 'true');
-            pushTerminalTrace('TRACE', 'ENROLL_FACE_144D::OK', payload.hash);
-            success(`Face vector encrypted in backend! Click [ LOCK_NOW ] anytime to lock panel.`);
+            pushTerminalTrace('TRACE', 'ENROLL_OCULAR_160D::OK', payload.hash);
+            success(`Ocular & Face vector encrypted in backend! Click [ LOCK_NOW ] anytime to lock panel.`);
           }
         }}
         onVerifyResult={(verdict) => {

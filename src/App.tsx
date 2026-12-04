@@ -97,6 +97,14 @@ function AppBootstrap({ children }: { children: React.ReactNode }) {
   // Show loader if 3-4 spins haven't completed yet OR if internet is not present
   const shouldShowLoader = !minSpinsCompleted || !isOnline;
 
+  useEffect(() => {
+    const win = window as unknown as { __hfAppBootComplete?: boolean };
+    win.__hfAppBootComplete = !shouldShowLoader;
+    if (!shouldShowLoader) {
+      window.dispatchEvent(new CustomEvent('hisaabflow_boot_complete'));
+    }
+  }, [shouldShowLoader]);
+
   return (
     <>
       <AppLoader isLoading={shouldShowLoader} />
@@ -105,7 +113,6 @@ function AppBootstrap({ children }: { children: React.ReactNode }) {
           {children}
         </PinLockGate>
       )}
-      {shouldShowLoader && children}
     </>
   );
 }
