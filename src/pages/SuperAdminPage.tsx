@@ -71,6 +71,7 @@ import {
   playBiometricTone,
   playAccessGrantedSound,
   playAccessDeniedSound,
+  playHackerNotificationSound,
 } from '../components/HackerBiometricSystem';
 
 interface ShopTenant {
@@ -435,8 +436,10 @@ export default function SuperAdminPage() {
             ...data,
             fingerprintEnrolled: Boolean(
               data.fingerprintEnrolled &&
-                Array.isArray(data.fingerprintDescriptor) &&
-                data.fingerprintDescriptor.length > 0
+                (data.fingerprintVaultSeal ||
+                  data.fingerprintHash ||
+                  (Array.isArray(data.fingerprintDescriptor) &&
+                    data.fingerprintDescriptor.length > 0))
             ),
             faceEnrolled: Boolean(
               data.faceEnrolled &&
@@ -920,6 +923,9 @@ export default function SuperAdminPage() {
           pct === 100 ? 'triangle' : 'square',
           0.075
         );
+        if (pct === 100) {
+          playHackerNotificationSound(0.85, 1.0);
+        }
       }
     }
 
@@ -982,6 +988,9 @@ export default function SuperAdminPage() {
       lastAutoSyncSignatureRef.current.set(tenant.ownerEmail, `${tenant.bytesUsed}_${tenant.recordsCount}`);
       setTenants((prev) => prev.map((t) => (t.id === tenant.id ? { ...t, autoBackupEnabled: true } : t)));
       pushTerminalTrace('DRIVE', 'DRIVE_BACKUP::OK ->', formatDataSize(tenant.bytesUsed));
+      if (soundEnabled) {
+        playHackerNotificationSound(0.75, 1.0);
+      }
 
       success(`${res.fileName} saved to Drive! Auto-backup is now active for ${tenant.shopName}.`);
     } catch (err: any) {
@@ -2219,6 +2228,7 @@ export default function SuperAdminPage() {
                         ...adminSecConfig,
                         fingerprintEnrolled: false,
                         fingerprintHash: '',
+                        fingerprintVaultSeal: '',
                         fingerprintDescriptor: [],
                         fingerprintSamples: [],
                       });
@@ -3525,6 +3535,7 @@ export default function SuperAdminPage() {
               fingerprintEnrolled: true,
               fingerprintHash: payload.hash,
               fingerprintEnrolledAt: new Date().toISOString(),
+              fingerprintVaultSeal: payload.fingerprintVaultSeal || '',
               fingerprintDescriptor: payload.fingerprintDescriptor || [],
               fingerprintSamples: payload.fingerprintSamples || [],
             });
