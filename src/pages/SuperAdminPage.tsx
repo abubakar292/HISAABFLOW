@@ -29,6 +29,10 @@ import {
   Volume2,
   VolumeX,
   ShieldAlert,
+  Fingerprint,
+  ScanFace,
+  KeyRound,
+  ShieldCheck,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { parseDateSafe } from '../utils/dateUtils';
@@ -53,6 +57,21 @@ import {
 } from '../utils/multiTenantService';
 import { getInitials } from '../utils/brandIdentity';
 import { CyberGlobeCanvas, CyberGlobeNode } from '../components/CyberGlobeCanvas';
+import {
+  AdminSecurityConfig,
+  hasEnrolledBiometrics,
+  loadLocalAdminSecurityConfig,
+  saveLocalAdminSecurityConfig,
+  HackerBiometricScannerModal,
+  SuperAdminBiometricGate,
+  BinaryFaceAICanvas,
+  BiometricVerdictOverlay,
+  BiometricVerdictState,
+  speakHackerVoice,
+  playBiometricTone,
+  playAccessGrantedSound,
+  playAccessDeniedSound,
+} from '../components/HackerBiometricSystem';
 
 interface ShopTenant {
   id: string;
@@ -198,8 +217,8 @@ export default function SuperAdminPage() {
   const [totalDbBytes, setTotalDbBytes] = useState(0);
   const [totalDbRecords, setTotalDbRecords] = useState(0);
 
-  // Manage Subscriptions state
-  const [activeTab, setActiveTab] = useState<'accounts' | 'subscriptions'>('accounts');
+  // Manage Subscriptions & Security Tabs state
+  const [activeTab, setActiveTab] = useState<'accounts' | 'subscriptions' | 'security'>('accounts');
   const [subSettings, setSubSettings] = useState<SubscriptionSettings>(DEFAULT_SUBSCRIPTION_SETTINGS);
   const [savingSubSettings, setSavingSubSettings] = useState(false);
   const [subRequests, setSubRequests] = useState<SubscriptionRequest[]>([]);
@@ -208,6 +227,66 @@ export default function SuperAdminPage() {
   const [processingRequestId, setProcessingRequestId] = useState<string | null>(null);
   const [togglingSubTenantId, setTogglingSubTenantId] = useState<string | null>(null);
   const [togglingGlobalSubGate, setTogglingGlobalSubGate] = useState(false);
+
+  // Hacker Biometric Security System state (Strictly Super Admin Panel Only)
+  const [adminSecConfig, setAdminSecConfig] = useState<AdminSecurityConfig>(() =>
+    loadLocalAdminSecurityConfig()
+  );
+  const [isBiometricGateLocked, setIsBiometricGateLocked] = useState<boolean>(() => {
+    const initialCfg = loadLocalAdminSecurityConfig();
+    // Stay UNLOCKED until the Super Admin explicitly enrolls their real Fingerprint or Face in Settings
+    if (!initialCfg.biometricGateEnabled || !hasEnrolledBiometrics(initialCfg)) return false;
+    return sessionStorage.getItem('hf_superadmin_biometric_unlocked') !== 'true';
+  });
+  const [biometricScannerModal, setBiometricScannerModal] = useState<{
+    biometricType: 'fingerprint' | 'face';
+    operation: 'enroll' | 'verify';
+  } | null>(null);
+  const [settingsVerdict, setSettingsVerdict] = useState<BiometricVerdictState | null>(null);
+  const [passcodeDraft, setPasscodeDraft] = useState<string>(() =>
+    loadLocalAdminSecurityConfig().emergencyPasscode || '0101'
+  );
+  const [savingSecConfig, setSavingSecConfig] = useState<boolean>(false);
+  const [previewFaceSpeaking, setPreviewFaceSpeaking] = useState<boolean>(false);
+
+  const persistAdminSecurityConfig = async (nextCfg: AdminSecurityConfig) => {
+    const updated: AdminSecurityConfig = {
+      ...nextCfg,
+      updatedAt: new Date().toISOString(),
+    };
+    setAdminSecConfig(updated);
+    saveLocalAdminSecurityConfig(updated);
+    try {
+      await setDoc(doc(db, 'system', 'admin_security_settings_v2'), updated, { merge: true });
+    } catch {
+      // local storage already saved as fallback
+    }
+  };
+
+  const handleLockBiometricGateNow = () => {
+    if (!hasEnrolledBiometrics(adminSecConfig)) {
+      setActiveTab('security');
+      toast('Please set your Fingerprint or Face Recognition in Settings first before locking!', 'info');
+      speakHackerVoice(
+        'Please set your fingerprint or face recognition in settings first.',
+        adminSecConfig.voiceGreetingEnabled
+      );
+      return;
+    }
+    sessionStorage.removeItem('hf_superadmin_biometric_unlocked');
+    setIsBiometricGateLocked(true);
+    playBiometricTone(640, 0.12, 'sawtooth', 0.08);
+  };
+
+  const handleUnlockBiometricGate = (method: 'fingerprint' | 'face' | 'passcode') => {
+    sessionStorage.setItem('hf_superadmin_biometric_unlocked', 'true');
+    setIsBiometricGateLocked(false);
+    pushTerminalTrace(
+      'TRACE',
+      `BIOMETRIC_AUTH::${method.toUpperCase()}`,
+      'ACCESS_GRANTED [200]'
+    );
+  };
 
   const pushTerminalTrace = (
     kind: 'POST' | 'SYNC' | 'DRIVE' | 'TRACE',
@@ -346,10 +425,43 @@ export default function SuperAdminPage() {
       () => {}
     );
 
+    const unsubAdminSecurity = onSnapshot(
+      doc(db, 'system', 'admin_security_settings_v2'),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as Partial<AdminSecurityConfig>;
+          const merged: AdminSecurityConfig = {
+            ...loadLocalAdminSecurityConfig(),
+            ...data,
+            fingerprintEnrolled: Boolean(data.fingerprintEnrolled && data.fingerprintHash),
+            faceEnrolled: Boolean(
+              data.faceEnrolled &&
+                Array.isArray(data.faceDescriptor) &&
+                data.faceDescriptor.length > 0
+            ),
+          };
+          setAdminSecConfig(merged);
+          saveLocalAdminSecurityConfig(merged);
+          if (merged.emergencyPasscode) {
+            setPasscodeDraft(merged.emergencyPasscode);
+          }
+          if (
+            merged.biometricGateEnabled &&
+            hasEnrolledBiometrics(merged) &&
+            sessionStorage.getItem('hf_superadmin_biometric_unlocked') !== 'true'
+          ) {
+            setIsBiometricGateLocked(true);
+          }
+        }
+      },
+      () => {}
+    );
+
     return () => {
       unsubs.forEach((u) => u());
       unsubSubSettings();
       unsubSubRequests();
+      unsubAdminSecurity();
     };
   }, [user, isMasterAdmin]);
 
@@ -1374,12 +1486,37 @@ export default function SuperAdminPage() {
 
   if (!isMasterAdmin) return null;
 
+  if (
+    isBiometricGateLocked &&
+    adminSecConfig.biometricGateEnabled &&
+    hasEnrolledBiometrics(adminSecConfig)
+  ) {
+    return (
+      <SuperAdminBiometricGate
+        config={adminSecConfig}
+        onUnlockSuccess={handleUnlockBiometricGate}
+        onToggleVoice={() => {
+          persistAdminSecurityConfig({
+            ...adminSecConfig,
+            voiceGreetingEnabled: !adminSecConfig.voiceGreetingEnabled,
+          });
+        }}
+      />
+    );
+  }
+
   const dbQuotaPercent = Math.min(100, (totalDbBytes / FREE_TIER_LIMIT_BYTES) * 100);
   const topBarActiveBlocks = Math.max(2, Math.min(14, Math.ceil((dbQuotaPercent / 100) * 14) + 5));
   const switchTreeNodes = tenants.slice(0, 4);
 
   return (
     <div className="space-y-3 text-slate-100 font-mono">
+      {/* Full-Screen Matte Black ACCESS GRANTED / ACCESS DENIED Verdict Screen */}
+      <BiometricVerdictOverlay
+        verdict={settingsVerdict}
+        onDismiss={() => setSettingsVerdict(null)}
+      />
+
       {/* ── TOP WORKSTATION STATUS BAR ── */}
       <div className="bg-[#080D14] border border-[#142830] rounded-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3">
         {/* Left: Navigation Mode Switcher */}
@@ -1412,6 +1549,24 @@ export default function SuperAdminPage() {
               </span>
             )}
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('security')}
+            className={`px-3 py-1.5 rounded text-xs font-bold tracking-wider uppercase transition-all cursor-pointer border flex items-center gap-1.5 ${
+              activeTab === 'security'
+                ? 'bg-[#00E599]/15 text-[#00E599] border-[#00E599]/40'
+                : 'bg-[#05080D] text-slate-400 border-[#142830] hover:text-slate-200'
+            }`}
+          >
+            <Fingerprint className="w-3.5 h-3.5 text-[#00E599]" />
+            <span>[03] SETTINGS</span>
+            {!hasEnrolledBiometrics(adminSecConfig) && (
+              <span className="px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px]">
+                SETUP
+              </span>
+            )}
+          </button>
         </div>
 
         {/* Center: Live System Precision Clock */}
@@ -1419,7 +1574,7 @@ export default function SuperAdminPage() {
           <span>{clockText}</span>
         </div>
 
-        {/* Right: Database Memory Blocks + Audio Toggle + Sync + Register Client Shop */}
+        {/* Right: Database Memory Blocks + Lock Now + Audio Toggle + Sync + Register Client Shop */}
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="hidden sm:flex flex-col items-end">
             <div className="flex items-center gap-0.5">
@@ -1438,6 +1593,16 @@ export default function SuperAdminPage() {
               Database Memory Blocks · {formatDataSize(totalDbBytes)}
             </span>
           </div>
+
+          <button
+            type="button"
+            onClick={handleLockBiometricGateNow}
+            title="Lock Super Admin Panel & Open 0/1 Binary Face Biometric Gate"
+            className="px-2.5 py-1.5 rounded bg-[#05080D] hover:bg-[#0D1A26] text-[#00E599] border border-[#00E599]/40 text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Lock className="w-3.5 h-3.5" />
+            <span>[ LOCK_NOW ]</span>
+          </button>
 
           <button
             type="button"
@@ -1942,6 +2107,235 @@ export default function SuperAdminPage() {
               </table>
             </div>
           </div>
+        </div>
+      ) : activeTab === 'security' ? (
+        /* ── [03] ULTRA-CLEAN BIOMETRIC SECURITY SETTINGS (STRICTLY SUPER ADMIN ONLY) ── */
+        <div className="space-y-4">
+          {/* Top Bar: Security Gate Toggle & Lock Button */}
+          <div className="rounded-lg border border-[#142830] p-4 bg-[#080D14] flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <ShieldCheck className="w-5 h-5 text-[#00E599] shrink-0" />
+              <span className="text-sm font-bold text-slate-100">BIOMETRIC SECURITY</span>
+              <span
+                className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                  hasEnrolledBiometrics(adminSecConfig) && adminSecConfig.biometricGateEnabled
+                    ? 'bg-[#00E599]/15 text-[#00E599] border-[#00E599]/40'
+                    : 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                }`}
+              >
+                {hasEnrolledBiometrics(adminSecConfig)
+                  ? adminSecConfig.biometricGateEnabled
+                    ? 'ACTIVE'
+                    : 'PAUSED'
+                  : 'NOT CONFIGURED'}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleLockBiometricGateNow}
+                className="px-3.5 py-2 rounded bg-[#00E599] hover:bg-[#34D399] text-[#05080D] text-xs font-bold tracking-wider flex items-center gap-1.5 cursor-pointer"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>[ LOCK PANEL ]</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !adminSecConfig.biometricGateEnabled;
+                  persistAdminSecurityConfig({
+                    ...adminSecConfig,
+                    biometricGateEnabled: next,
+                  });
+                  success(next ? 'Biometric Gate enabled.' : 'Biometric Gate paused.');
+                }}
+                className="px-3 py-2 rounded bg-[#05080D] hover:bg-[#0D1822] text-slate-300 border border-[#142830] text-xs font-bold cursor-pointer"
+              >
+                {adminSecConfig.biometricGateEnabled ? 'GATE: ON' : 'GATE: OFF'}
+              </button>
+            </div>
+          </div>
+
+          {/* Two Clean Biometric Cards: Fingerprint & Face Recognition (Stored as Encrypted Backend Vector, No Image) */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* 01. FINGERPRINT */}
+            <div className="bg-[#080D14] border border-[#142830] rounded-lg p-5 flex flex-col justify-between space-y-5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-[#05080D] border border-[#142830] flex items-center justify-center">
+                    <Fingerprint className="w-5 h-5 text-[#00E599]" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-100">FINGERPRINT</h3>
+                    <p className="text-[11px] text-slate-400">
+                      {adminSecConfig.fingerprintEnrolled
+                        ? `BACKEND_HASH :: ${adminSecConfig.fingerprintHash}`
+                        : 'NO_CREDENTIAL_STORED'}
+                    </p>
+                  </div>
+                </div>
+
+                <span
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                    adminSecConfig.fingerprintEnrolled
+                      ? 'bg-[#00E599]/15 text-[#00E599] border-[#00E599]/40'
+                      : 'bg-slate-800 text-slate-400 border-slate-700'
+                  }`}
+                >
+                  {adminSecConfig.fingerprintEnrolled ? 'LOCKED' : 'UNSET'}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 pt-3 border-t border-[#142830]">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBiometricScannerModal({
+                      biometricType: 'fingerprint',
+                      operation: 'enroll',
+                    })
+                  }
+                  className="flex-1 py-2.5 px-4 rounded bg-[#00E599] hover:bg-[#34D399] text-[#05080D] text-xs font-bold tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Fingerprint className="w-4 h-4" />
+                  <span>
+                    {adminSecConfig.fingerprintEnrolled
+                      ? '[ UPDATE FINGERPRINT ]'
+                      : '[ SET FINGERPRINT ]'}
+                  </span>
+                </button>
+
+                {adminSecConfig.fingerprintEnrolled && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      persistAdminSecurityConfig({
+                        ...adminSecConfig,
+                        fingerprintEnrolled: false,
+                        fingerprintHash: '',
+                        webAuthnCredentialId: undefined,
+                      });
+                      toast('Fingerprint removed from backend.', 'info');
+                    }}
+                    className="py-2.5 px-3 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-bold cursor-pointer"
+                    title="Remove Fingerprint"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* 02. FACE RECOGNITION (NO IMAGE STORED OR DISPLAYED - ENCRYPTED BACKEND VECTOR ONLY) */}
+            <div className="bg-[#080D14] border border-[#142830] rounded-lg p-5 flex flex-col justify-between space-y-5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-[#05080D] border border-[#142830] flex items-center justify-center">
+                    <ScanFace className="w-5 h-5 text-[#38BDF8]" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-100">FACE RECOGNITION</h3>
+                    <p className="text-[11px] text-slate-400">
+                      {adminSecConfig.faceEnrolled
+                        ? `BACKEND_VECTOR :: ${adminSecConfig.faceHash}`
+                        : 'NO_VECTOR_STORED'}
+                    </p>
+                  </div>
+                </div>
+
+                <span
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                    adminSecConfig.faceEnrolled
+                      ? 'bg-[#38BDF8]/15 text-[#38BDF8] border-[#38BDF8]/40'
+                      : 'bg-slate-800 text-slate-400 border-slate-700'
+                  }`}
+                >
+                  {adminSecConfig.faceEnrolled ? 'LOCKED' : 'UNSET'}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 pt-3 border-t border-[#142830]">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBiometricScannerModal({
+                      biometricType: 'face',
+                      operation: 'enroll',
+                    })
+                  }
+                  className="flex-1 py-2.5 px-4 rounded bg-[#38BDF8] hover:bg-[#7DD3FC] text-[#05080D] text-xs font-bold tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <ScanFace className="w-4 h-4" />
+                  <span>
+                    {adminSecConfig.faceEnrolled
+                      ? '[ UPDATE FACE RECOGNITION ]'
+                      : '[ SET FACE RECOGNITION ]'}
+                  </span>
+                </button>
+
+                {adminSecConfig.faceEnrolled && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      persistAdminSecurityConfig({
+                        ...adminSecConfig,
+                        faceEnrolled: false,
+                        faceHash: '',
+                        faceDescriptor: [],
+                      });
+                      toast('Face vector removed from backend.', 'info');
+                    }}
+                    className="py-2.5 px-3 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-bold cursor-pointer"
+                    title="Remove Face Recognition"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Emergency Backup Passcode Bar */}
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const cleanCode = passcodeDraft.trim() || '0101';
+              setSavingSecConfig(true);
+              await persistAdminSecurityConfig({
+                ...adminSecConfig,
+                emergencyPasscode: cleanCode,
+              });
+              setSavingSecConfig(false);
+              playBiometricTone(1380, 0.08, 'triangle', 0.07);
+              success('Backup Passcode updated.');
+            }}
+            className="bg-[#080D14] border border-[#142830] rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+          >
+            <div className="flex items-center gap-2.5">
+              <KeyRound className="w-4 h-4 text-[#00E599] shrink-0" />
+              <span className="font-bold text-slate-100">BACKUP PASSCODE</span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="password"
+                required
+                value={passcodeDraft}
+                onChange={(e) => setPasscodeDraft(e.target.value)}
+                placeholder="0101"
+                className="w-40 px-3 py-1.5 rounded bg-[#05080D] border border-[#142830] text-xs font-bold text-[#00E599] tracking-widest focus:outline-none focus:border-[#00E599]"
+              />
+              <button
+                type="submit"
+                disabled={savingSecConfig}
+                className="px-4 py-1.5 rounded bg-[#00E599] hover:bg-[#34D399] text-[#05080D] font-bold text-xs cursor-pointer disabled:opacity-50"
+              >
+                {savingSecConfig ? 'SAVING...' : '[ SAVE ]'}
+              </button>
+            </div>
+          </form>
         </div>
       ) : (
         /* ── 3-PANE TILING HACKER WORKSTATION LAYOUT ── */
@@ -3105,6 +3499,72 @@ export default function SuperAdminPage() {
           </div>
         </div>
       )}
+
+      {/* ── REAL BIOMETRIC SCANNER POPUP (FINGERPRINT WEBAUTHN/HOLD & LIVE CAMERA FACE RECOGNITION) ── */}
+      <HackerBiometricScannerModal
+        isOpen={biometricScannerModal !== null}
+        biometricType={biometricScannerModal?.biometricType || 'fingerprint'}
+        operation={biometricScannerModal?.operation || 'enroll'}
+        config={adminSecConfig}
+        voiceEnabled={adminSecConfig.voiceGreetingEnabled}
+        onClose={() => setBiometricScannerModal(null)}
+        onEnrollSuccess={(payload) => {
+          if (!biometricScannerModal) return;
+          const { biometricType } = biometricScannerModal;
+          setBiometricScannerModal(null);
+
+          if (biometricType === 'fingerprint') {
+            persistAdminSecurityConfig({
+              ...adminSecConfig,
+              fingerprintEnrolled: true,
+              fingerprintHash: payload.hash,
+              fingerprintEnrolledAt: new Date().toISOString(),
+              ...(payload.webAuthnCredentialId
+                ? { webAuthnCredentialId: payload.webAuthnCredentialId }
+                : {}),
+              ...(payload.holdDurationMs
+                ? { fingerprintHoldTargetMs: payload.holdDurationMs }
+                : {}),
+            });
+            sessionStorage.setItem('hf_superadmin_biometric_unlocked', 'true');
+            pushTerminalTrace('TRACE', 'ENROLL_FINGERPRINT::OK', payload.hash);
+            success(`Fingerprint enrolled! Click [ LOCK_NOW ] anytime to test the login gate.`);
+          } else {
+            persistAdminSecurityConfig({
+              ...adminSecConfig,
+              faceEnrolled: true,
+              faceHash: payload.hash,
+              faceEnrolledAt: new Date().toISOString(),
+              faceDescriptor: payload.faceDescriptor || [],
+            });
+            sessionStorage.setItem('hf_superadmin_biometric_unlocked', 'true');
+            pushTerminalTrace('TRACE', 'ENROLL_FACE_144D::OK', payload.hash);
+            success(`Face vector encrypted in backend! Click [ LOCK_NOW ] anytime to lock panel.`);
+          }
+        }}
+        onVerifyResult={(verdict) => {
+          setBiometricScannerModal(null);
+          setSettingsVerdict(verdict);
+
+          if (verdict.status === 'granted') {
+            playAccessGrantedSound();
+            speakHackerVoice('Access Granted. Entering to panel.', adminSecConfig.voiceGreetingEnabled);
+            pushTerminalTrace(
+              'TRACE',
+              `VERIFY_${verdict.method.toUpperCase()}`,
+              'ACCESS_GRANTED [200]'
+            );
+          } else {
+            playAccessDeniedSound();
+            speakHackerVoice('Access Denied.', adminSecConfig.voiceGreetingEnabled);
+            pushTerminalTrace(
+              'TRACE',
+              `VERIFY_${verdict.method.toUpperCase()}`,
+              'ACCESS_DENIED [403]'
+            );
+          }
+        }}
+      />
     </div>
   );
 }
