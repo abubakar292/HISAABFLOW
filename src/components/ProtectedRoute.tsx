@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import AppLoader from '../components/AppLoader';
-import { evaluateSubscriptionAccess } from '../utils/multiTenantService';
+import { evaluateSubscriptionAccess, SubscriptionSettings } from '../utils/multiTenantService';
 import SubscriptionPage from '../pages/SubscriptionPage';
 import { PolicyOnboardingFlow } from './PolicyOnboardingFlow';
 
@@ -10,6 +12,7 @@ export function ProtectedRoute() {
   const { user, shopProfile, loading, isMasterAdmin, updateProfileData } = useAuth();
   const location = useLocation();
   const [, setTick] = useState(0);
+  const [subscriptionSystemEnabled, setSubscriptionSystemEnabled] = useState<boolean>(true);
   const [pendingOnboardingFlag, setPendingOnboardingFlag] = useState<boolean>(() => {
     try {
       return localStorage.getItem('hf_policy_onboarding_pending') === 'true';
@@ -17,6 +20,23 @@ export function ProtectedRoute() {
       return false;
     }
   });
+
+  // Listen in real-time to the Super Admin Master Subscription Toggle (system/subscription_settings)
+  useEffect(() => {
+    const unsub = onSnapshot(
+      doc(db, 'system', 'subscription_settings'),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as Partial<SubscriptionSettings>;
+          setSubscriptionSystemEnabled(data.subscriptionSystemEnabled !== false);
+        } else {
+          setSubscriptionSystemEnabled(true);
+        }
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, []);
 
   // Listen for manual replay trigger from Store Settings or Login Sign-Up
   useEffect(() => {
@@ -79,9 +99,13 @@ export function ProtectedRoute() {
     );
   }
 
-  // 2. Enforce Subscription & Free Trial Gate for client accounts
-  if (!isMasterAdmin) {
-    const access = evaluateSubscriptionAccess(shopProfile, isMasterAdmin);
+  // 2. Enforce Subscription & Free Trial Gate for client accounts (only when Super Toggle is ON)
+  if (!isMasterAdmin && subscriptionSystemEnabled) {
+    const access = evaluateSubscriptionAccess(
+      shopProfile,
+      isMasterAdmin,
+      subscriptionSystemEnabled
+    );
     if (access.isLocked) {
       return <SubscriptionPage />;
     }

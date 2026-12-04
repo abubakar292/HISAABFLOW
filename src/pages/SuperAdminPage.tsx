@@ -281,6 +281,7 @@ export default function SuperAdminPage() {
           setSubSettings({
             ...DEFAULT_SUBSCRIPTION_SETTINGS,
             ...data,
+            subscriptionSystemEnabled: data.subscriptionSystemEnabled !== false,
             monthlyPricePkr: Number(data.monthlyPricePkr) > 0 ? Number(data.monthlyPricePkr) : 1999,
             trialDays: Number(data.trialDays) >= 1 ? Math.round(Number(data.trialDays)) : 3,
           });
@@ -922,6 +923,40 @@ export default function SuperAdminPage() {
     }
   };
 
+  const [togglingGlobalSubGate, setTogglingGlobalSubGate] = useState(false);
+
+  const handleToggleGlobalSubscriptionSystem = async () => {
+    if (togglingGlobalSubGate) return;
+    setTogglingGlobalSubGate(true);
+    try {
+      const currentlyEnabled = subSettings.subscriptionSystemEnabled !== false;
+      const nextEnabled = !currentlyEnabled;
+
+      const payload: SubscriptionSettings = {
+        ...subSettings,
+        subscriptionSystemEnabled: nextEnabled,
+        updatedAt: new Date().toISOString(),
+      };
+
+      await setDoc(doc(db, 'system', 'subscription_settings'), payload, { merge: true });
+      setSubSettings(payload);
+
+      if (nextEnabled) {
+        success(
+          'Super Subscription Gate is now ON! The Subscription & Trial page will be shown to client accounts.'
+        );
+      } else {
+        success(
+          'Super Subscription Gate is now OFF! The Subscription page is hidden and all users enter the app directly.'
+        );
+      }
+    } catch {
+      toast('Failed to toggle global subscription gate', 'error');
+    } finally {
+      setTogglingGlobalSubGate(false);
+    }
+  };
+
   const handleSaveSubscriptionSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanPrice = Math.max(1, Math.round(Number(subSettings.monthlyPricePkr) || 1999));
@@ -1150,6 +1185,90 @@ export default function SuperAdminPage() {
 
       {activeTab === 'subscriptions' ? (
         <div className="space-y-5 sm:space-y-6">
+          {/* ── MASTER SUPER TOGGLE: GLOBAL SUBSCRIPTION GATE ON / OFF ── */}
+          <div
+            className={`rounded-2xl border p-4 sm:p-5 shadow-card transition-all ${
+              subSettings.subscriptionSystemEnabled !== false
+                ? 'bg-white border-[#522D60]/30'
+                : 'bg-emerald-50/70 border-emerald-200'
+            }`}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                <div
+                  className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 border ${
+                    subSettings.subscriptionSystemEnabled !== false
+                      ? 'bg-[#FAF5FC] text-[#522D60] border-[#522D60]/20'
+                      : 'bg-emerald-100 text-emerald-700 border-emerald-200'
+                  }`}
+                >
+                  {subSettings.subscriptionSystemEnabled !== false ? (
+                    <Lock className="w-5 h-5" />
+                  ) : (
+                    <Gift className="w-5 h-5" />
+                  )}
+                </div>
+
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-sm sm:text-base font-extrabold text-gray-900">
+                      Super Subscription Page Toggle
+                    </h2>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-extrabold border ${
+                        subSettings.subscriptionSystemEnabled !== false
+                          ? 'bg-[#FAF5FC] text-[#522D60] border-[#522D60]/25'
+                          : 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                      }`}
+                    >
+                      {subSettings.subscriptionSystemEnabled !== false
+                        ? '● ON — Subscription Page Shown'
+                        : '○ OFF — Direct Free Entry for All Users'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-600 mt-1 leading-relaxed">
+                    {subSettings.subscriptionSystemEnabled !== false
+                      ? 'When ON: Client shops must have an active Free Trial or Paid Monthly Plan (or individual Free status) to enter; otherwise the Subscription Page is shown.'
+                      : 'When OFF: The Subscription Page is completely hidden across the entire app, and every user enters their dashboard directly after login.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-100 shrink-0">
+                <span className="text-xs font-bold text-gray-700">
+                  {subSettings.subscriptionSystemEnabled !== false
+                    ? 'Subscription Gate Active'
+                    : 'Subscription Gate Disabled'}
+                </span>
+                <button
+                  type="button"
+                  disabled={togglingGlobalSubGate}
+                  onClick={handleToggleGlobalSubscriptionSystem}
+                  className={`relative inline-flex h-7 w-13 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-50 ${
+                    subSettings.subscriptionSystemEnabled !== false
+                      ? 'bg-[#522D60]'
+                      : 'bg-gray-300'
+                  }`}
+                  role="switch"
+                  aria-checked={subSettings.subscriptionSystemEnabled !== false}
+                  title={
+                    subSettings.subscriptionSystemEnabled !== false
+                      ? 'Turn OFF Subscription Page (Allow all users direct entry)'
+                      : 'Turn ON Subscription Page'
+                  }
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
+                      subSettings.subscriptionSystemEnabled !== false
+                        ? 'translate-x-6'
+                        : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+          </div>
+
           {/* Subscription KPI Summary Row */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
             <div className="bg-white rounded-2xl p-4 sm:p-5 border border-gray-100 shadow-card flex items-center gap-3.5 min-w-0">

@@ -11,6 +11,7 @@ export type SubscriptionStatus =
   | 'expired';
 
 export interface SubscriptionSettings {
+  subscriptionSystemEnabled?: boolean;
   monthlyPricePkr: number;
   trialDays: number;
   easypaisaTitle: string;
@@ -25,6 +26,7 @@ export interface SubscriptionSettings {
 }
 
 export const DEFAULT_SUBSCRIPTION_SETTINGS: SubscriptionSettings = {
+  subscriptionSystemEnabled: true,
   monthlyPricePkr: 1999,
   trialDays: 3,
   easypaisaTitle: 'HisaabFlow Official',
@@ -104,7 +106,8 @@ export interface SubscriptionAccessEvaluation {
 
 export function evaluateSubscriptionAccess(
   profile: Partial<ShopProfile> | null | undefined,
-  isMasterAdmin = false
+  isMasterAdmin = false,
+  subscriptionSystemEnabled = true
 ): SubscriptionAccessEvaluation {
   if (isMasterAdmin) {
     return {
@@ -112,6 +115,16 @@ export function evaluateSubscriptionAccess(
       effectiveStatus: 'free',
       remainingMs: Infinity,
       remainingText: 'Super Admin',
+    };
+  }
+
+  // If the Super Admin has turned OFF the Master Subscription Gate Toggle, every user enters directly
+  if (subscriptionSystemEnabled === false) {
+    return {
+      isLocked: false,
+      effectiveStatus: 'free',
+      remainingMs: Infinity,
+      remainingText: 'Free Access',
     };
   }
 
