@@ -55,7 +55,13 @@ export function Navbar({ onMenuClick, showMenuButton }: NavbarProps) {
   }, [user, currentShopId, isSuperAdminRoute]);
 
   return (
-    <header className="bg-white border-b border-gray-100 flex items-center px-4 sm:px-6 gap-3 flex-shrink-0 z-30 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-2.5 min-h-[calc(3.75rem+env(safe-area-inset-top,0px))]">
+    <header
+      className={`${
+        isSuperAdminRoute
+          ? 'bg-[#05080D] border-b border-[#142830] text-slate-100'
+          : 'bg-white border-b border-gray-100'
+      } flex items-center px-4 sm:px-6 gap-3 flex-shrink-0 z-30 pt-[max(0.6rem,env(safe-area-inset-top,0px))] pb-2 min-h-[calc(3.25rem+env(safe-area-inset-top,0px))]`}
+    >
       {/* Hamburger (mobile only - hidden in Super Admin) */}
       {!isSuperAdminRoute && showMenuButton && onMenuClick && (
         <button
@@ -75,22 +81,30 @@ export function Navbar({ onMenuClick, showMenuButton }: NavbarProps) {
         <img 
           src="/logo.png" 
           alt="HISAABFLOW" 
-          className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-contain shrink-0 drop-shadow-xs" 
+          className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-contain shrink-0" 
         />
         <div className="flex flex-col min-w-0">
           <div className="flex items-center gap-2 truncate">
-            <span className="font-extrabold text-sm sm:text-base text-gray-900 tracking-tight truncate">
-              {isSuperAdminRoute ? 'HISAABFLOW' : (shopProfile.shopName || 'HISAABFLOW')}
+            <span
+              className={`text-sm sm:text-base tracking-wider truncate ${
+                isSuperAdminRoute
+                  ? 'font-mono font-bold text-slate-100 uppercase'
+                  : 'font-extrabold text-gray-900'
+              }`}
+            >
+              {isSuperAdminRoute ? 'HISAABFLOW ADMIN' : (shopProfile.shopName || 'HISAABFLOW')}
             </span>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FAF5FC] text-[#522D60] border border-[#522D60]/20 shrink-0">
-              {isSuperAdminRoute ? 'Super Admin' : 'POS'}
-            </span>
+            {!isSuperAdminRoute && (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FAF5FC] text-[#522D60] border border-[#522D60]/20 shrink-0">
+                POS
+              </span>
+            )}
           </div>
-          <span className="text-[11px] text-gray-400 font-medium tracking-wide truncate hidden sm:block">
-            {isSuperAdminRoute 
-              ? 'Master SaaS Billing & Tenant Management' 
-              : (shopProfile.subTitle || 'HISAABFLOW Mobile Shop Cloud Engine')}
-          </span>
+          {!isSuperAdminRoute && (
+            <span className="text-[11px] text-gray-400 font-medium tracking-wide truncate hidden sm:block">
+              {shopProfile.subTitle || 'HISAABFLOW Mobile Shop Cloud Engine'}
+            </span>
+          )}
         </div>
       </div>
 
@@ -189,7 +203,9 @@ export function Navbar({ onMenuClick, showMenuButton }: NavbarProps) {
         <div className="relative">
           <button 
             onClick={() => setShowDropdown(!showDropdown)}
-            className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-gray-100 transition-colors active:scale-95 cursor-pointer"
+            className={`flex items-center gap-2 p-1.5 rounded-xl transition-colors active:scale-95 cursor-pointer ${
+              isSuperAdminRoute ? 'hover:bg-[#0D1722]' : 'hover:bg-gray-100'
+            }`}
             aria-label="User menu"
           >
             {shopProfile.avatarUrl && !isSuperAdminRoute ? (
@@ -199,11 +215,17 @@ export function Navbar({ onMenuClick, showMenuButton }: NavbarProps) {
                 className="w-8 h-8 rounded-xl object-cover border border-[#522D60]/20 shadow-xs" 
               />
             ) : (
-              <div className="w-8 h-8 rounded-xl bg-[#522D60] text-white flex items-center justify-center font-bold text-xs uppercase shadow-xs">
-                {isSuperAdminRoute ? 'A' : (shopProfile.ownerName || shopProfile.shopName || 'H').slice(0, 1)}
+              <div
+                className={`w-8 h-8 rounded-lg flex items-center justify-center font-mono font-bold text-xs uppercase ${
+                  isSuperAdminRoute
+                    ? 'bg-[#00E599]/15 text-[#00E599] border border-[#00E599]/40'
+                    : 'rounded-xl bg-[#522D60] text-white shadow-xs'
+                }`}
+              >
+                {isSuperAdminRoute ? 'R' : (shopProfile.ownerName || shopProfile.shopName || 'H').slice(0, 1)}
               </div>
             )}
-            <ChevronDown className="w-4 h-4 text-gray-500" />
+            <ChevronDown className={`w-4 h-4 ${isSuperAdminRoute ? 'text-slate-400' : 'text-gray-500'}`} />
           </button>
 
           <AnimatePresence>
@@ -214,9 +236,17 @@ export function Navbar({ onMenuClick, showMenuButton }: NavbarProps) {
                   initial={{ opacity: 0, scale: 0.95, y: 10 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.95, y: 10 }}
-                  className="absolute right-0 top-full mt-2 w-64 bg-white rounded-2xl shadow-2xl border border-gray-100 p-2 z-50 text-left"
+                  className={`absolute right-0 top-full mt-2 w-64 rounded-xl shadow-2xl p-2 z-50 text-left ${
+                    isSuperAdminRoute
+                      ? 'bg-[#080D14] border border-[#142830] text-slate-100'
+                      : 'bg-white rounded-2xl border border-gray-100'
+                  }`}
                 >
-                  <div className="px-3 py-2 border-b border-gray-100 flex items-center gap-2.5">
+                  <div
+                    className={`px-3 py-2 border-b flex items-center gap-2.5 ${
+                      isSuperAdminRoute ? 'border-[#142830]' : 'border-gray-100'
+                    }`}
+                  >
                     {shopProfile.avatarUrl && !isSuperAdminRoute ? (
                       <img 
                         src={shopProfile.avatarUrl} 
@@ -224,15 +254,25 @@ export function Navbar({ onMenuClick, showMenuButton }: NavbarProps) {
                         className="w-9 h-9 rounded-xl object-cover border border-purple-100 shrink-0" 
                       />
                     ) : (
-                      <div className="w-9 h-9 rounded-xl bg-[#522D60] text-white flex items-center justify-center font-bold text-xs uppercase shrink-0">
-                        {isSuperAdminRoute ? 'A' : (shopProfile.ownerName || shopProfile.shopName || 'H').slice(0, 1)}
+                      <div
+                        className={`w-9 h-9 rounded-lg flex items-center justify-center font-mono font-bold text-xs uppercase shrink-0 ${
+                          isSuperAdminRoute
+                            ? 'bg-[#00E599]/15 text-[#00E599] border border-[#00E599]/40'
+                            : 'rounded-xl bg-[#522D60] text-white'
+                        }`}
+                      >
+                        {isSuperAdminRoute ? 'R' : (shopProfile.ownerName || shopProfile.shopName || 'H').slice(0, 1)}
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-bold text-gray-900 truncate">
-                        {isSuperAdminRoute ? 'Super Admin Portal' : (shopProfile.ownerName || shopProfile.shopName)}
+                      <p
+                        className={`text-xs font-bold truncate ${
+                          isSuperAdminRoute ? 'font-mono text-slate-100' : 'text-gray-900'
+                        }`}
+                      >
+                        {isSuperAdminRoute ? 'HISAABFLOW ADMIN' : (shopProfile.ownerName || shopProfile.shopName)}
                       </p>
-                      <p className="text-[11px] text-gray-500 truncate">{user?.email || 'Logged In'}</p>
+                      <p className="text-[11px] font-mono text-slate-400 truncate">{user?.email || 'Logged In'}</p>
                     </div>
                   </div>
 
