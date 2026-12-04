@@ -59,6 +59,7 @@ import { getInitials } from '../utils/brandIdentity';
 import { CyberGlobeCanvas, CyberGlobeNode } from '../components/CyberGlobeCanvas';
 import {
   AdminSecurityConfig,
+  isResNet34Hash,
   hasEnrolledBiometrics,
   loadLocalAdminSecurityConfig,
   saveLocalAdminSecurityConfig,
@@ -436,15 +437,15 @@ export default function SuperAdminPage() {
             ...data,
             fingerprintEnrolled: Boolean(
               data.fingerprintEnrolled &&
-                (data.fingerprintVaultSeal ||
-                  data.fingerprintHash ||
-                  (Array.isArray(data.fingerprintDescriptor) &&
-                    data.fingerprintDescriptor.length > 0))
+                isResNet34Hash(data.fingerprintHash) &&
+                Array.isArray(data.fingerprintDescriptor) &&
+                data.fingerprintDescriptor.length === 128
             ),
             faceEnrolled: Boolean(
               data.faceEnrolled &&
+                isResNet34Hash(data.faceHash) &&
                 Array.isArray(data.faceDescriptor) &&
-                data.faceDescriptor.length > 0
+                data.faceDescriptor.length === 128
             ),
           };
           setAdminSecConfig(merged);
@@ -3532,9 +3533,6 @@ export default function SuperAdminPage() {
           if (biometricType === 'fingerprint') {
             const newFpDesc = payload.fingerprintDescriptor || [];
             const newFpSamples = payload.fingerprintSamples || [];
-            const shouldUpgradeLegacyFace =
-              adminSecConfig.faceEnrolled &&
-              (!adminSecConfig.faceDescriptor || adminSecConfig.faceDescriptor.length !== 144);
 
             persistAdminSecurityConfig({
               ...adminSecConfig,
@@ -3542,25 +3540,16 @@ export default function SuperAdminPage() {
               fingerprintHash: payload.hash,
               fingerprintEnrolledAt: new Date().toISOString(),
               fingerprintVaultSeal: payload.fingerprintVaultSeal || '',
+              fingerprintTouchSpot: payload.fingerprintTouchSpot || { x: 0.5, y: 0.5 },
               fingerprintDescriptor: newFpDesc,
               fingerprintSamples: newFpSamples,
-              ...(shouldUpgradeLegacyFace
-                ? {
-                    faceDescriptor: newFpDesc,
-                    faceSamples: newFpSamples,
-                  }
-                : {}),
             });
             sessionStorage.setItem('hf_superadmin_biometric_unlocked', 'true');
-            pushTerminalTrace('TRACE', 'ENROLL_FINGERPRINT_144D::OK', payload.hash);
-            success(`Fingerprint signature encrypted! Click [ LOCK_NOW ] anytime to test the login gate.`);
+            pushTerminalTrace('TRACE', 'ENROLL_RESNET34_FP::OK', payload.hash);
+            success(`ResNet-34 Fingerprint & Secret Touch-Spot encrypted! Click [ LOCK_NOW ] to test.`);
           } else {
             const newFaceDesc = payload.faceDescriptor || [];
             const newFaceSamples = payload.faceSamples || [];
-            const shouldUpgradeLegacyFp =
-              adminSecConfig.fingerprintEnrolled &&
-              (!adminSecConfig.fingerprintDescriptor ||
-                adminSecConfig.fingerprintDescriptor.length !== 144);
 
             persistAdminSecurityConfig({
               ...adminSecConfig,
@@ -3569,16 +3558,10 @@ export default function SuperAdminPage() {
               faceEnrolledAt: new Date().toISOString(),
               faceDescriptor: newFaceDesc,
               faceSamples: newFaceSamples,
-              ...(shouldUpgradeLegacyFp
-                ? {
-                    fingerprintDescriptor: newFaceDesc,
-                    fingerprintSamples: newFaceSamples,
-                  }
-                : {}),
             });
             sessionStorage.setItem('hf_superadmin_biometric_unlocked', 'true');
-            pushTerminalTrace('TRACE', 'ENROLL_OCULAR_144D::OK', payload.hash);
-            success(`Ocular & Face vector encrypted in backend! Click [ LOCK_NOW ] anytime to lock panel.`);
+            pushTerminalTrace('TRACE', 'ENROLL_RESNET34_FACE::OK', payload.hash);
+            success(`ResNet-34 Deep Neural Face vector encrypted! Click [ LOCK_NOW ] to test.`);
           }
         }}
         onVerifyResult={(verdict) => {
