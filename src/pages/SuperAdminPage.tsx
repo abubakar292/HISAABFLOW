@@ -433,7 +433,11 @@ export default function SuperAdminPage() {
           const merged: AdminSecurityConfig = {
             ...loadLocalAdminSecurityConfig(),
             ...data,
-            fingerprintEnrolled: Boolean(data.fingerprintEnrolled && data.fingerprintHash),
+            fingerprintEnrolled: Boolean(
+              data.fingerprintEnrolled &&
+                Array.isArray(data.fingerprintDescriptor) &&
+                data.fingerprintDescriptor.length > 0
+            ),
             faceEnrolled: Boolean(
               data.faceEnrolled &&
                 Array.isArray(data.faceDescriptor) &&
@@ -2215,8 +2219,8 @@ export default function SuperAdminPage() {
                         ...adminSecConfig,
                         fingerprintEnrolled: false,
                         fingerprintHash: '',
-                        fingerprintPatternHash: '',
-                        webAuthnCredentialId: undefined,
+                        fingerprintDescriptor: [],
+                        fingerprintSamples: [],
                       });
                       toast('Fingerprint removed from backend.', 'info');
                     }}
@@ -3521,15 +3525,8 @@ export default function SuperAdminPage() {
               fingerprintEnrolled: true,
               fingerprintHash: payload.hash,
               fingerprintEnrolledAt: new Date().toISOString(),
-              ...(payload.webAuthnCredentialId
-                ? { webAuthnCredentialId: payload.webAuthnCredentialId }
-                : {}),
-              ...(payload.fingerprintPatternHash
-                ? { fingerprintPatternHash: payload.fingerprintPatternHash }
-                : {}),
-              ...(payload.holdDurationMs
-                ? { fingerprintHoldTargetMs: payload.holdDurationMs }
-                : {}),
+              fingerprintDescriptor: payload.fingerprintDescriptor || [],
+              fingerprintSamples: payload.fingerprintSamples || [],
             });
             sessionStorage.setItem('hf_superadmin_biometric_unlocked', 'true');
             pushTerminalTrace('TRACE', 'ENROLL_FINGERPRINT::OK', payload.hash);
