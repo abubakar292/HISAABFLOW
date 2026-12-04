@@ -3530,29 +3530,54 @@ export default function SuperAdminPage() {
           setBiometricScannerModal(null);
 
           if (biometricType === 'fingerprint') {
+            const newFpDesc = payload.fingerprintDescriptor || [];
+            const newFpSamples = payload.fingerprintSamples || [];
+            const shouldUpgradeLegacyFace =
+              adminSecConfig.faceEnrolled &&
+              (!adminSecConfig.faceDescriptor || adminSecConfig.faceDescriptor.length !== 144);
+
             persistAdminSecurityConfig({
               ...adminSecConfig,
               fingerprintEnrolled: true,
               fingerprintHash: payload.hash,
               fingerprintEnrolledAt: new Date().toISOString(),
               fingerprintVaultSeal: payload.fingerprintVaultSeal || '',
-              fingerprintDescriptor: payload.fingerprintDescriptor || [],
-              fingerprintSamples: payload.fingerprintSamples || [],
+              fingerprintDescriptor: newFpDesc,
+              fingerprintSamples: newFpSamples,
+              ...(shouldUpgradeLegacyFace
+                ? {
+                    faceDescriptor: newFpDesc,
+                    faceSamples: newFpSamples,
+                  }
+                : {}),
             });
             sessionStorage.setItem('hf_superadmin_biometric_unlocked', 'true');
-            pushTerminalTrace('TRACE', 'ENROLL_FINGERPRINT::OK', payload.hash);
+            pushTerminalTrace('TRACE', 'ENROLL_FINGERPRINT_144D::OK', payload.hash);
             success(`Fingerprint signature encrypted! Click [ LOCK_NOW ] anytime to test the login gate.`);
           } else {
+            const newFaceDesc = payload.faceDescriptor || [];
+            const newFaceSamples = payload.faceSamples || [];
+            const shouldUpgradeLegacyFp =
+              adminSecConfig.fingerprintEnrolled &&
+              (!adminSecConfig.fingerprintDescriptor ||
+                adminSecConfig.fingerprintDescriptor.length !== 144);
+
             persistAdminSecurityConfig({
               ...adminSecConfig,
               faceEnrolled: true,
               faceHash: payload.hash,
               faceEnrolledAt: new Date().toISOString(),
-              faceDescriptor: payload.faceDescriptor || [],
-              faceSamples: payload.faceSamples || [],
+              faceDescriptor: newFaceDesc,
+              faceSamples: newFaceSamples,
+              ...(shouldUpgradeLegacyFp
+                ? {
+                    fingerprintDescriptor: newFaceDesc,
+                    fingerprintSamples: newFaceSamples,
+                  }
+                : {}),
             });
             sessionStorage.setItem('hf_superadmin_biometric_unlocked', 'true');
-            pushTerminalTrace('TRACE', 'ENROLL_OCULAR_160D::OK', payload.hash);
+            pushTerminalTrace('TRACE', 'ENROLL_OCULAR_144D::OK', payload.hash);
             success(`Ocular & Face vector encrypted in backend! Click [ LOCK_NOW ] anytime to lock panel.`);
           }
         }}

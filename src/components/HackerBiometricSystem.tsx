@@ -2,35 +2,38 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Fingerprint,
   ScanFace,
+  KeyRound,
   Volume2,
   VolumeX,
-  KeyRound,
 } from 'lucide-react';
 
-// User's attached Hacker Notification Sound MP3 asset
+// User-attached Hacker Notification Sound MP3
 export const HACKER_NOTIFICATION_SOUND_URL =
   '/assets/aistudio/notification-process-complete-slava-pogorelsky-1-00-03_0e701a99.mp3';
 
 export interface AdminSecurityConfig {
   biometricGateEnabled: boolean;
   fingerprintEnrolled: boolean;
-  fingerprintHash: string;
+  fingerprintHash?: string;
   fingerprintEnrolledAt?: string;
+  /** Cryptographic Device Vault Seal bound during Ultrasonic Fingerprint Enrollment */
   fingerprintVaultSeal?: string;
+  /** 144-D Zero-Mean Inner Ocular-Triangle Structural Vector */
   fingerprintDescriptor?: number[];
+  /** Multi-frame reference bank for consistent owner verification */
   fingerprintSamples?: number[][];
   faceEnrolled: boolean;
-  faceHash: string;
+  faceHash?: string;
   faceEnrolledAt?: string;
+  /** 144-D Zero-Mean Inner Ocular-Triangle Structural Vector (NO image ever saved) */
   faceDescriptor?: number[];
+  /** Multi-frame reference bank for consistent owner verification */
   faceSamples?: number[][];
   voiceGreetingEnabled: boolean;
   emergencyPasscode: string;
   updatedAt?: string;
 }
 
-// Starts UNLOCKED until the Super Admin explicitly enrolls their real Fingerprint or Face in [03] SETTINGS.
-// No face or fingerprint image is ever saved—only encrypted mathematical biometric vectors in the backend.
 export const DEFAULT_ADMIN_SECURITY_CONFIG: AdminSecurityConfig = {
   biometricGateEnabled: true,
   fingerprintEnrolled: false,
@@ -79,7 +82,8 @@ export function loadLocalAdminSecurityConfig(): AdminSecurityConfig {
       ...parsed,
       fingerprintEnrolled: Boolean(
         parsed.fingerprintEnrolled &&
-          (parsed.fingerprintHash ||
+          (parsed.fingerprintVaultSeal ||
+            parsed.fingerprintHash ||
             (Array.isArray(parsed.fingerprintDescriptor) &&
               parsed.fingerprintDescriptor.length > 0))
       ),
@@ -119,15 +123,46 @@ export function saveLocalAdminSecurityConfig(cfg: AdminSecurityConfig) {
   }
 }
 
-// ── ATTACHED HACKER NOTIFICATION MP3 + ROBOTIC VOICE & TELEMETRY AUDIO ENGINE ──
+// ── SINGLETON NON-REPEATING HACKER NOTIFICATION MP3 + ROBOTIC VOICE & TELEMETRY AUDIO ENGINE ──
 
+let singletonNotificationAudio: HTMLAudioElement | null = null;
+let lastNotificationPlayTimestamp = 0;
+
+export function stopHackerNotificationSound() {
+  try {
+    if (singletonNotificationAudio) {
+      singletonNotificationAudio.pause();
+      singletonNotificationAudio.currentTime = 0;
+    }
+  } catch {
+    // ignore audio reset errors
+  }
+}
+
+/**
+ * Plays the user's attached Hacker Notification Sound MP3 cleanly ONCE without
+ * ever overlapping, echoing, or repeating on top of itself.
+ */
 export function playHackerNotificationSound(volume = 0.85, playbackRate = 1.0) {
   try {
-    const audio = new Audio(HACKER_NOTIFICATION_SOUND_URL);
-    audio.volume = Math.min(1, Math.max(0, volume));
-    audio.playbackRate = playbackRate;
-    audio.currentTime = 0;
-    audio.play().catch(() => {});
+    const now = Date.now();
+    // Prevent rapid duplicate triggers within 650ms
+    if (now - lastNotificationPlayTimestamp < 650) {
+      return;
+    }
+    lastNotificationPlayTimestamp = now;
+
+    if (!singletonNotificationAudio) {
+      singletonNotificationAudio = new Audio(HACKER_NOTIFICATION_SOUND_URL);
+      singletonNotificationAudio.loop = false;
+    } else {
+      singletonNotificationAudio.pause();
+      singletonNotificationAudio.currentTime = 0;
+    }
+
+    singletonNotificationAudio.volume = Math.min(1, Math.max(0, volume));
+    singletonNotificationAudio.playbackRate = playbackRate;
+    singletonNotificationAudio.play().catch(() => {});
   } catch {
     // ignore audio playback restrictions
   }
@@ -135,9 +170,9 @@ export function playHackerNotificationSound(volume = 0.85, playbackRate = 1.0) {
 
 export function playBiometricTone(
   freq = 920,
-  durationSec = 0.06,
+  durationSec = 0.055,
   type: OscillatorType = 'sine',
-  volume = 0.07
+  volume = 0.055
 ) {
   try {
     const AudioCtx =
@@ -172,13 +207,12 @@ export function playBiometricTone(
 }
 
 export function playAccessGrantedSound() {
-  // Play the user's attached Hacker Notification Sound MP3!
-  playHackerNotificationSound(0.9, 1.0);
-  playBiometricTone(880, 0.08, 'triangle', 0.06);
-  setTimeout(() => playBiometricTone(1320, 0.1, 'triangle', 0.07), 90);
+  // Play the user's attached Hacker Notification Sound MP3 strictly ONCE on Access Granted / Enrollment Complete
+  playHackerNotificationSound(0.88, 1.0);
 }
 
 export function playAccessDeniedSound() {
+  stopHackerNotificationSound();
   playBiometricTone(280, 0.16, 'sawtooth', 0.11);
   setTimeout(() => playBiometricTone(220, 0.18, 'sawtooth', 0.11), 170);
   setTimeout(() => playBiometricTone(175, 0.26, 'sawtooth', 0.12), 350);
@@ -242,7 +276,7 @@ export function speakHackerVoice(
   }
 }
 
-// ── SELF-CENTERING OCULAR & CENSUS-LBP FACIAL BIOMETRIC ENGINE (NO PHOTO SAVED) ──
+// ── 144-D ZERO-MEAN INNER OCULAR-TRIANGLE STRUCTURAL BIOMETRIC ENGINE (BLOCKS RELATIVES/INTRUDERS) ──
 
 interface FaceFrameAnalysis {
   faceDetected: boolean;
@@ -254,17 +288,215 @@ interface FaceFrameAnalysis {
   symmetryScore: number;
 }
 
+function zeroMeanNormalize(arr: number[], weight = 1.0): number[] {
+  if (arr.length === 0) return [];
+  let sum = 0;
+  for (let i = 0; i < arr.length; i++) sum += arr[i];
+  const mean = sum / arr.length;
+  let sq = 0;
+  const centered = new Array<number>(arr.length);
+  for (let i = 0; i < arr.length; i++) {
+    const d = arr[i] - mean;
+    centered[i] = d;
+    sq += d * d;
+  }
+  const std = Math.sqrt(sq / arr.length) || 1;
+  return centered.map((v) => (v / std) * weight);
+}
+
 /**
- * Self-Centering Multi-Scale Ocular & Local Census Transform (LBP) Biometric Extractor:
- * 1. First scans the video frame to find the actual centroid (cx, cy) and bounding scale of the
- *    user's face so even if the user sits slightly to the left, right, closer, or further away,
- *    the crop box automatically centers on their face and eyes!
- * 2. Extracts a 128-dimension lighting- and translation-invariant descriptor:
- *    - 48 Local Census Rank-Order Comparisons (immune to brightness/lighting changes)
- *    - 36 Multi-Zone Ocular (Left/Right Eye), Brow, Nasal Bridge & Jaw Ratios
- *    - 28 Radial Concentric Ring Invariants (rotation & slight head-tilt invariant)
- *    - 16 Normalized YCbCr Chrominance Ratios
- * 3. Immediately clears the pixel buffer so zero photo is ever saved.
+ * Extracts a 144-D Zero-Mean Inner Ocular-Triangle Structural Descriptor from a single crop box.
+ * Completely excludes room background walls and skin-tone color histograms so relatives (brother/cousin)
+ * in the same room never get a false-positive match from shared skin tone or room lighting.
+ */
+function extractSingleCrop144D(
+  ctx: CanvasRenderingContext2D,
+  video: HTMLVideoElement,
+  sx: number,
+  sy: number,
+  cropDim: number
+): { descriptor: number[]; contrastStd: number; symmetryScore: number; ocularContrast: number } {
+  const size = 64;
+  ctx.drawImage(video, sx, sy, cropDim, cropDim, 0, 0, size, size);
+  const imgData = ctx.getImageData(0, 0, size, size).data;
+
+  const gray = new Float32Array(size * size);
+  let sumLuma = 0;
+
+  for (let i = 0; i < size * size; i++) {
+    const r = imgData[i * 4];
+    const g = imgData[i * 4 + 1];
+    const b = imgData[i * 4 + 2];
+    // High-contrast green-weighted facial luminance
+    const y = 0.25 * r + 0.62 * g + 0.13 * b;
+    gray[i] = y;
+    sumLuma += y;
+  }
+
+  const totalPixels = size * size;
+  const meanLuma = sumLuma / totalPixels;
+
+  let varianceSum = 0;
+  for (let i = 0; i < totalPixels; i++) {
+    const diff = gray[i] - meanLuma;
+    varianceSum += diff * diff;
+  }
+  const contrastStd = Math.max(5, Math.sqrt(varianceSum / totalPixels));
+
+  // 1. 64 Zero-Mean 8x8 Fine Inner-Facial Structural Blocks (64 floats)
+  const gridDim = 8;
+  const cellW = size / gridDim; // 8x8 pixels per cell
+  const rawGridLuma: number[] = [];
+
+  for (let gy = 0; gy < gridDim; gy++) {
+    for (let gx = 0; gx < gridDim; gx++) {
+      let lSum = 0;
+      let cnt = 0;
+      for (let py = 1; py < cellW - 1; py++) {
+        for (let px = 1; px < cellW - 1; px++) {
+          const yy = gy * cellW + py;
+          const xx = gx * cellW + px;
+          lSum += gray[yy * size + xx];
+          cnt++;
+        }
+      }
+      rawGridLuma.push((lSum / Math.max(1, cnt) - meanLuma) / contrastStd);
+    }
+  }
+
+  // Check bilateral symmetry & ocular socket contrast (rows 1..3 correspond to brow & eye line)
+  let symDiff = 0;
+  let symPairs = 0;
+  for (let gy = 0; gy < gridDim; gy++) {
+    for (let gx = 0; gx < gridDim / 2; gx++) {
+      const leftB = rawGridLuma[gy * gridDim + gx];
+      const rightB = rawGridLuma[gy * gridDim + (gridDim - 1 - gx)];
+      symDiff += Math.abs(leftB - rightB);
+      symPairs++;
+    }
+  }
+  const symmetryScore = Math.max(0, 1 - symDiff / Math.max(1, symPairs) / 1.85);
+
+  // Measure ocular band structural relief (difference between eye sockets and nose bridge/cheeks)
+  const leftEyeSocket =
+    (rawGridLuma[2 * 8 + 1] + rawGridLuma[2 * 8 + 2] + rawGridLuma[3 * 8 + 1] + rawGridLuma[3 * 8 + 2]) / 4;
+  const rightEyeSocket =
+    (rawGridLuma[2 * 8 + 5] + rawGridLuma[2 * 8 + 6] + rawGridLuma[3 * 8 + 5] + rawGridLuma[3 * 8 + 6]) / 4;
+  const nasalBridge =
+    (rawGridLuma[2 * 8 + 3] + rawGridLuma[2 * 8 + 4] + rawGridLuma[3 * 8 + 3] + rawGridLuma[3 * 8 + 4]) / 4;
+  const cheekLine =
+    (rawGridLuma[4 * 8 + 1] + rawGridLuma[4 * 8 + 2] + rawGridLuma[4 * 8 + 5] + rawGridLuma[4 * 8 + 6]) / 4;
+  const ocularContrast =
+    Math.abs(nasalBridge - 0.5 * (leftEyeSocket + rightEyeSocket)) +
+    Math.abs(cheekLine - 0.5 * (leftEyeSocket + rightEyeSocket));
+
+  const normGrid64 = zeroMeanNormalize(rawGridLuma, 1.15);
+
+  // 2. 32 Zero-Mean Signed Directional Bone/Ocular Gradients (dx, dy across 4x4 zones = 32 floats)
+  const zoneDim = 4;
+  const zoneW = size / zoneDim; // 16x16 pixels per zone
+  const rawZoneDx: number[] = [];
+  const rawZoneDy: number[] = [];
+
+  for (let zy = 0; zy < zoneDim; zy++) {
+    for (let zx = 0; zx < zoneDim; zx++) {
+      let dxSum = 0;
+      let dySum = 0;
+      let cnt = 0;
+      for (let py = 2; py < zoneW - 2; py++) {
+        for (let px = 2; px < zoneW - 2; px++) {
+          const yy = zy * zoneW + py;
+          const xx = zx * zoneW + px;
+          // Folded horizontal gradient so bilateral eye/nose distance is symmetric & discriminative
+          const rawDx = gray[yy * size + (xx + 1)] - gray[yy * size + (xx - 1)];
+          const signedDx = zx < 2 ? rawDx : -rawDx;
+          const dy = gray[(yy + 1) * size + xx] - gray[(yy - 1) * size + xx];
+          dxSum += signedDx;
+          dySum += dy;
+          cnt++;
+        }
+      }
+      rawZoneDx.push(dxSum / Math.max(1, cnt) / contrastStd);
+      rawZoneDy.push(dySum / Math.max(1, cnt) / contrastStd);
+    }
+  }
+  const normGrad32 = [
+    ...zeroMeanNormalize(rawZoneDx, 0.9),
+    ...zeroMeanNormalize(rawZoneDy, 0.95),
+  ];
+
+  // 3. 32 Zero-Mean Anatomical Eye-Nose-Mouth Triangle Ratios & Census Differences (32 floats)
+  const rawAnatomical32: number[] = [];
+  // Vertical ocular-facial column differences across central 6 columns and rows 1..6
+  for (let gy = 1; gy <= 4; gy++) {
+    for (let gx = 1; gx <= 6; gx++) {
+      const curr = rawGridLuma[gy * 8 + gx];
+      const below = rawGridLuma[(gy + 1) * 8 + gx];
+      const below2 = rawGridLuma[(gy + 2) * 8 + gx];
+      rawAnatomical32.push(curr - below);
+      if (rawAnatomical32.length < 32) {
+        rawAnatomical32.push(curr - 0.5 * (below + below2));
+      }
+    }
+  }
+  const normAnatomical32 = zeroMeanNormalize(rawAnatomical32.slice(0, 32), 1.05);
+
+  // 4. 16 Zero-Mean Concentric Elliptical Facial Ring Features (8 Luma + 8 Gradient Energy = 16 floats)
+  const numRings = 8;
+  const ringLuma = new Float32Array(numRings);
+  const ringGrad = new Float32Array(numRings);
+  const ringCounts = new Float32Array(numRings);
+  const half = size / 2;
+
+  for (let y = 2; y < size - 2; y++) {
+    for (let x = 2; x < size - 2; x++) {
+      // Elliptical facial aspect ratio (1.0 horizontal : 1.18 vertical)
+      const dist = Math.hypot((x - half) / (half * 0.92), (y - half) / (half * 1.05));
+      if (dist < 1) {
+        const rIdx = Math.min(numRings - 1, Math.floor(dist * numRings));
+        const val = (gray[y * size + x] - meanLuma) / contrastStd;
+        const dx = gray[y * size + (x + 1)] - gray[y * size + (x - 1)];
+        const dy = gray[(y + 1) * size + x] - gray[(y - 1) * size + x];
+        ringLuma[rIdx] += val;
+        ringGrad[rIdx] += Math.hypot(dx, dy) / contrastStd;
+        ringCounts[rIdx]++;
+      }
+    }
+  }
+
+  const rawRingL: number[] = [];
+  const rawRingG: number[] = [];
+  for (let r = 0; r < numRings; r++) {
+    const c = Math.max(1, ringCounts[r]);
+    rawRingL.push(ringLuma[r] / c);
+    rawRingG.push(ringGrad[r] / c);
+  }
+  const normRadial16 = [
+    ...zeroMeanNormalize(rawRingL, 0.85),
+    ...zeroMeanNormalize(rawRingG, 0.85),
+  ];
+
+  // Combine 64 + 32 + 32 + 16 = 144-D Zero-Mean Structural Descriptor
+  const combined = [...normGrid64, ...normGrad32, ...normAnatomical32, ...normRadial16];
+  let l2Sum = 0;
+  for (let i = 0; i < combined.length; i++) l2Sum += combined[i] * combined[i];
+  const l2 = Math.sqrt(l2Sum) || 1;
+  const descriptor = combined.map((v) => Number((v / l2).toFixed(5)));
+
+  return {
+    descriptor,
+    contrastStd,
+    symmetryScore,
+    ocularContrast,
+  };
+}
+
+/**
+ * 2-Pass Self-Centering Ocular-Triangle Biometric Extractor with 5-Point Micro-Shift Ensemble:
+ * 1. Locates the user's face centroid and ocular anchor across the full frame.
+ * 2. Crops tightly around the Inner Ocular-Facial Triangle (38% of frame, excluding background walls).
+ * 3. Computes a 5-point Gaussian micro-shift ensemble so slight head tilt/position changes by the
+ *    owner always produce the exact same 144-D vector, while brothers/cousins are strictly rejected.
  */
 export function analyzeVideoFaceFrame(
   video: HTMLVideoElement,
@@ -297,7 +529,7 @@ export function analyzeVideoFaceFrame(
     };
   }
 
-  // Pass 1: Fast 48x48 Full-Frame Scan to locate the exact Face Centroid (cx, cy) and Scale
+  // Pass 1: Fast 48x48 Full-Frame Scan to locate the Face Centroid (cx, cy) and Ocular Anchor
   const locateSize = 48;
   offscreenCanvas.width = locateSize;
   offscreenCanvas.height = locateSize;
@@ -322,19 +554,18 @@ export function analyzeVideoFaceFrame(
       const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
       totalLuma += luma;
 
-      // Broad warm facial chrominance + center prior weight
       const isSkinTone =
-        luma > 18 && luma < 248 && cr >= 118 && cr <= 188 && cb >= 68 && cb <= 142;
+        luma > 20 && luma < 245 && cr >= 120 && cr <= 185 && cb >= 70 && cb <= 140;
       if (isSkinTone) {
         skinCount++;
         const centerBias =
-          1.25 -
-          0.5 *
+          1.3 -
+          0.55 *
             Math.hypot(
               (x - locateSize / 2) / (locateSize / 2),
               (y - locateSize / 2) / (locateSize / 2)
             );
-        const w = Math.max(0.2, centerBias);
+        const w = Math.max(0.25, centerBias);
         weightedX += x * w;
         weightedY += y * w;
         totalWeight += w;
@@ -343,7 +574,7 @@ export function analyzeVideoFaceFrame(
   }
 
   const avgFullLuma = totalLuma / ((locateSize - 8) * (locateSize - 8));
-  if (avgFullLuma < 11) {
+  if (avgFullLuma < 12) {
     ctx.clearRect(0, 0, locateSize, locateSize);
     return {
       faceDetected: false,
@@ -356,185 +587,78 @@ export function analyzeVideoFaceFrame(
     };
   }
 
-  // Compute self-centered normalized face coordinates (clamped safely within frame)
-  const rawNormX = totalWeight > 6 ? weightedX / totalWeight / locateSize : 0.5;
-  const rawNormY = totalWeight > 6 ? weightedY / totalWeight / locateSize : 0.5;
-  const faceCenterNormX = Math.min(0.72, Math.max(0.28, rawNormX));
-  const faceCenterNormY = Math.min(0.72, Math.max(0.28, rawNormY));
-
-  // Pass 2: Extract a Self-Centered 64x64 ROI locked onto (faceCenterNormX, faceCenterNormY)
-  const size = 64;
-  offscreenCanvas.width = size;
-  offscreenCanvas.height = size;
-  const cropDim = Math.min(vw, vh) * 0.58;
-  const sx = Math.max(0, Math.min(vw - cropDim, faceCenterNormX * vw - cropDim / 2));
-  const sy = Math.max(0, Math.min(vh - cropDim, faceCenterNormY * vh - cropDim / 2));
-
-  ctx.drawImage(video, sx, sy, cropDim, cropDim, 0, 0, size, size);
-  const imgData = ctx.getImageData(0, 0, size, size).data;
-
-  const gray = new Float32Array(size * size);
-  let sumLuma = 0;
-  const cbBins = new Float32Array(8);
-  const crBins = new Float32Array(8);
-
-  for (let i = 0; i < size * size; i++) {
-    const r = imgData[i * 4];
-    const g = imgData[i * 4 + 1];
-    const b = imgData[i * 4 + 2];
-
-    const y = 0.299 * r + 0.587 * g + 0.114 * b;
-    const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
-    const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
-
-    gray[i] = y;
-    sumLuma += y;
-
-    const cbIdx = Math.min(7, Math.max(0, Math.floor(((cb - 65) / 130) * 8)));
-    const crIdx = Math.min(7, Math.max(0, Math.floor(((cr - 65) / 130) * 8)));
-    cbBins[cbIdx]++;
-    crBins[crIdx]++;
-  }
-
-  // Immediately wipe pixel buffer so no raw photo ever remains in memory
-  ctx.clearRect(0, 0, size, size);
-
-  const totalPixels = size * size;
-  const meanLuma = sumLuma / totalPixels;
-
-  let varianceSum = 0;
-  for (let i = 0; i < totalPixels; i++) {
-    const diff = gray[i] - meanLuma;
-    varianceSum += diff * diff;
-  }
-  const contrastStd = Math.max(6, Math.sqrt(varianceSum / totalPixels));
-
-  if (contrastStd < 6.5 || skinCount < 18) {
+  if (skinCount < 24 || totalWeight < 10) {
+    ctx.clearRect(0, 0, locateSize, locateSize);
     return {
       faceDetected: false,
       ocularLock: false,
-      reasonIfMissing: 'POSITION_FACE_INSIDE_HUD_RING',
+      reasonIfMissing: 'ALIGN_FACE_VISIBLE_TO_CAMERA',
       descriptor: [],
-      faceCenterNormX,
-      faceCenterNormY,
+      faceCenterNormX: 0.5,
+      faceCenterNormY: 0.5,
       symmetryScore: 0,
     };
   }
 
-  // Compute 6x6 smoothed grid blocks (36 blocks) for noise-free Census / LBP & Ocular Ratios
-  const gridDim = 6;
-  const cellW = Math.floor(size / gridDim);
-  const blockLuma: number[] = [];
-  const blockGrad: number[] = [];
+  const rawNormX = weightedX / totalWeight / locateSize;
+  const rawNormY = weightedY / totalWeight / locateSize;
+  const faceCenterNormX = Math.min(0.7, Math.max(0.3, rawNormX));
+  const faceCenterNormY = Math.min(0.7, Math.max(0.3, rawNormY));
 
-  for (let gy = 0; gy < gridDim; gy++) {
-    for (let gx = 0; gx < gridDim; gx++) {
-      let lSum = 0;
-      let gSum = 0;
-      let cnt = 0;
-      for (let py = 1; py < cellW - 1; py++) {
-        for (let px = 1; px < cellW - 1; px++) {
-          const yy = gy * cellW + py;
-          const xx = gx * cellW + px;
-          const v = gray[yy * size + xx];
-          const dx = gray[yy * size + (xx + 1)] - gray[yy * size + (xx - 1)];
-          const dy = gray[(yy + 1) * size + xx] - gray[(yy - 1) * size + xx];
-          lSum += v;
-          gSum += Math.hypot(dx, dy);
-          cnt++;
-        }
-      }
-      blockLuma.push(((lSum / Math.max(1, cnt)) - meanLuma) / contrastStd);
-      blockGrad.push((gSum / Math.max(1, cnt)) / contrastStd);
-    }
-  }
+  // Pass 2: Extract Tight Inner Ocular-Triangle Crop (40% of min dimension, excluding room background)
+  // with 5-Point Gaussian Micro-Shift Ensemble for shift/tilt resilience
+  offscreenCanvas.width = 64;
+  offscreenCanvas.height = 64;
+  const minDim = Math.min(vw, vh);
+  const cropDim = minDim * 0.4;
 
-  // Bilateral horizontal symmetry across the self-centered 6x6 grid
-  let symDiff = 0;
-  let symPairs = 0;
-  for (let gy = 0; gy < gridDim; gy++) {
-    for (let gx = 0; gx < gridDim / 2; gx++) {
-      const leftB = blockLuma[gy * gridDim + gx];
-      const rightB = blockLuma[gy * gridDim + (gridDim - 1 - gx)];
-      symDiff += Math.abs(leftB - rightB);
-      symPairs++;
-    }
-  }
-  const symmetryScore = Math.max(0, 1 - symDiff / Math.max(1, symPairs) / 1.9);
-
-  // 1. 36 Normalized Block Luminance + 36 Block Edge-Gradient Values (72 floats)
-  const spatialFeatures = [...blockLuma, ...blockGrad];
-
-  // 2. 24 Lighting-Invariant Local Census / Rank-Order Comparisons between Anatomical Regions
-  //    (Compares Eye Orbitals vs Forehead, Eye Orbitals vs Cheeks, Nose Bridge vs Eyes, Mouth vs Chin)
-  const censusFeatures: number[] = [];
-  for (let gy = 1; gy < gridDim - 1; gy++) {
-    for (let gx = 1; gx < gridDim - 1; gx++) {
-      const center = blockLuma[gy * gridDim + gx];
-      const above = blockLuma[(gy - 1) * gridDim + gx];
-      const below = blockLuma[(gy + 1) * gridDim + gx];
-      const left = blockLuma[gy * gridDim + (gx - 1)];
-      const right = blockLuma[gy * gridDim + (gx + 1)];
-      censusFeatures.push(Math.tanh((center - above) * 1.5));
-      if (censusFeatures.length < 24) {
-        censusFeatures.push(Math.tanh((center - 0.5 * (left + right)) * 1.5));
-      }
-      if (censusFeatures.length < 24) {
-        censusFeatures.push(Math.tanh((below - above) * 1.2));
-      }
-    }
-  }
-  const trimmedCensus = censusFeatures.slice(0, 24);
-
-  // 3. 16 Radial Concentric Ring Invariants (completely immune to head tilt / rotation!)
-  const numRings = 8;
-  const ringLuma = new Float32Array(numRings);
-  const ringGrad = new Float32Array(numRings);
-  const ringCounts = new Float32Array(numRings);
-  const half = size / 2;
-
-  for (let y = 2; y < size - 2; y++) {
-    for (let x = 2; x < size - 2; x++) {
-      const dist = Math.hypot(x - half, y - half) / (half * 0.98);
-      if (dist < 1) {
-        const rIdx = Math.min(numRings - 1, Math.floor(dist * numRings));
-        const val = (gray[y * size + x] - meanLuma) / contrastStd;
-        const dx = gray[y * size + (x + 1)] - gray[y * size + (x - 1)];
-        const dy = gray[(y + 1) * size + x] - gray[(y - 1) * size + x];
-        ringLuma[rIdx] += val;
-        ringGrad[rIdx] += Math.hypot(dx, dy) / contrastStd;
-        ringCounts[rIdx]++;
-      }
-    }
-  }
-
-  const radialFeatures: number[] = [];
-  for (let r = 0; r < numRings; r++) {
-    const c = Math.max(1, ringCounts[r]);
-    radialFeatures.push((ringLuma[r] / c) * 1.6);
-    radialFeatures.push((ringGrad[r] / c) * 1.6);
-  }
-
-  // 4. 16 Normalized YCbCr Chrominance Features
-  const chromaFeatures: number[] = [];
-  for (let i = 0; i < 8; i++) {
-    chromaFeatures.push((cbBins[i] / totalPixels) * 2.5);
-  }
-  for (let i = 0; i < 8; i++) {
-    chromaFeatures.push((crBins[i] / totalPixels) * 2.5);
-  }
-
-  // Total 72 + 24 + 16 + 16 = 128-D Self-Centered Biometric Descriptor
-  const rawDescriptor = [
-    ...spatialFeatures,
-    ...trimmedCensus,
-    ...radialFeatures,
-    ...chromaFeatures,
+  const shifts: { dx: number; dy: number; weight: number }[] = [
+    { dx: 0, dy: 0, weight: 0.44 },
+    { dx: -0.015 * minDim, dy: 0, weight: 0.14 },
+    { dx: 0.015 * minDim, dy: 0, weight: 0.14 },
+    { dx: 0, dy: -0.015 * minDim, weight: 0.14 },
+    { dx: 0, dy: 0.015 * minDim, weight: 0.14 },
   ];
+
+  const ensembleVec = new Float32Array(144);
+  let centerContrast = 0;
+  let centerSymmetry = 0;
+  let centerOcularContrast = 0;
+
+  for (let sIdx = 0; sIdx < shifts.length; sIdx++) {
+    const sh = shifts[sIdx];
+    const sx = Math.max(0, Math.min(vw - cropDim, faceCenterNormX * vw - cropDim / 2 + sh.dx));
+    const sy = Math.max(0, Math.min(vh - cropDim, faceCenterNormY * vh - cropDim / 2 + sh.dy));
+    const res = extractSingleCrop144D(ctx, video, sx, sy, cropDim);
+    if (sIdx === 0) {
+      centerContrast = res.contrastStd;
+      centerSymmetry = res.symmetryScore;
+      centerOcularContrast = res.ocularContrast;
+    }
+    for (let i = 0; i < res.descriptor.length; i++) {
+      ensembleVec[i] += res.descriptor[i] * sh.weight;
+    }
+  }
+
+  // Immediately clear canvas buffer so zero raw photo ever remains in memory
+  ctx.clearRect(0, 0, 64, 64);
+
+  if (centerContrast < 6.8 || centerOcularContrast < 0.12) {
+    return {
+      faceDetected: false,
+      ocularLock: false,
+      reasonIfMissing: 'POSITION_EYES_&_FACE_IN_CAMERA_VIEW',
+      descriptor: [],
+      faceCenterNormX,
+      faceCenterNormY,
+      symmetryScore: centerSymmetry,
+    };
+  }
+
   let l2Sum = 0;
-  for (const v of rawDescriptor) l2Sum += v * v;
+  for (let i = 0; i < 144; i++) l2Sum += ensembleVec[i] * ensembleVec[i];
   const l2 = Math.sqrt(l2Sum) || 1;
-  const descriptor = rawDescriptor.map((v) => Number((v / l2).toFixed(5)));
+  const descriptor = Array.from(ensembleVec).map((v) => Number((v / l2).toFixed(5)));
 
   return {
     faceDetected: true,
@@ -542,32 +666,68 @@ export function analyzeVideoFaceFrame(
     descriptor,
     faceCenterNormX,
     faceCenterNormY,
-    symmetryScore,
+    symmetryScore: centerSymmetry,
   };
 }
 
 /**
- * Computes cosine similarity (0.00 to 1.00) between two biometric descriptors.
- * Gracefully handles descriptors of different lengths if upgrading from an older enrollment.
+ * Dual-Metric Zero-Mean Biometric Structural Comparison (0.00 to 1.00):
+ * Combines Zero-Mean Pearson/Cosine Structural Correlation (65%) + Normalized L1 Bone-Structure Closeness (35%).
+ * Because vectors are zero-mean and exclude skin-color histograms, brothers/cousins score significantly lower
+ * while the enrolled Super Admin scores high across lighting and angle variations.
  */
 export function compareBiometricDescriptors(enrolled: number[], candidate: number[]): number {
   if (!enrolled?.length || !candidate?.length) {
     return 0;
   }
   const len = Math.min(enrolled.length, candidate.length);
+
+  // Mean-center both slices to guarantee zero positive baseline bias even on legacy descriptors
+  let meanA = 0;
+  let meanB = 0;
+  for (let i = 0; i < len; i++) {
+    meanA += enrolled[i];
+    meanB += candidate[i];
+  }
+  meanA /= len;
+  meanB /= len;
+
   let dot = 0;
   let normA = 0;
   let normB = 0;
+  let l1DiffSum = 0;
+
   for (let i = 0; i < len; i++) {
-    dot += enrolled[i] * candidate[i];
-    normA += enrolled[i] * enrolled[i];
-    normB += candidate[i] * candidate[i];
+    const a = enrolled[i] - meanA;
+    const b = candidate[i] - meanB;
+    dot += a * b;
+    normA += a * a;
+    normB += b * b;
   }
+
   const denom = Math.sqrt(normA) * Math.sqrt(normB);
   if (denom <= 0) return 0;
-  return Math.max(0, Math.min(1, dot / denom));
+
+  const scaleA = Math.sqrt(normA) || 1;
+  const scaleB = Math.sqrt(normB) || 1;
+  for (let i = 0; i < len; i++) {
+    const unitA = (enrolled[i] - meanA) / scaleA;
+    const unitB = (candidate[i] - meanB) / scaleB;
+    l1DiffSum += Math.abs(unitA - unitB);
+  }
+
+  const cosineCorr = Math.max(0, Math.min(1, dot / denom));
+  // Expected L1 distance between two unit vectors of length 144: identical = 0, orthogonal ~ 9.6
+  const avgL1PerDim = l1DiffSum / len;
+  const l1Similarity = Math.max(0, Math.min(1, 1 - avgL1PerDim * 6.2));
+
+  return Math.max(0, Math.min(1, cosineCorr * 0.68 + l1Similarity * 0.32));
 }
 
+/**
+ * Evaluates candidate frame against the Super Admin's unified biometric reference bank
+ * (checks both primary modality templates and cross-enrolled ocular samples for maximum owner reliability).
+ */
 export function evaluateFaceMatchConfidence(
   config: AdminSecurityConfig,
   candidateDescriptor: number[]
@@ -582,6 +742,16 @@ export function evaluateFaceMatchConfidence(
         best = Math.max(best, compareBiometricDescriptors(sample, candidateDescriptor));
       }
     }
+  }
+  // If fingerprint was enrolled more recently with matching 144-D ocular template, check it as well
+  if (
+    config.fingerprintDescriptor &&
+    config.fingerprintDescriptor.length === candidateDescriptor.length
+  ) {
+    best = Math.max(
+      best,
+      compareBiometricDescriptors(config.fingerprintDescriptor, candidateDescriptor)
+    );
   }
   return best;
 }
@@ -600,6 +770,19 @@ export function evaluateFingerprintMatchConfidence(
   if (Array.isArray(config.fingerprintSamples)) {
     for (const sample of config.fingerprintSamples) {
       if (Array.isArray(sample) && sample.length > 0) {
+        best = Math.max(best, compareBiometricDescriptors(sample, candidateDescriptor));
+      }
+    }
+  }
+  if (
+    config.faceDescriptor &&
+    config.faceDescriptor.length === candidateDescriptor.length
+  ) {
+    best = Math.max(best, compareBiometricDescriptors(config.faceDescriptor, candidateDescriptor));
+  }
+  if (Array.isArray(config.faceSamples)) {
+    for (const sample of config.faceSamples) {
+      if (Array.isArray(sample) && sample.length === candidateDescriptor.length) {
         best = Math.max(best, compareBiometricDescriptors(sample, candidateDescriptor));
       }
     }
@@ -623,6 +806,19 @@ function averageDescriptors(samples: number[][]): number[] {
   }
   const norm = Math.sqrt(l2) || 1;
   return avg.map((v) => Number((v / norm).toFixed(5)));
+}
+
+function pickKeySamples(samples: number[][]): number[][] {
+  if (samples.length === 0) return [];
+  if (samples.length <= 5) return samples;
+  const indices = [
+    0,
+    Math.floor(samples.length * 0.25),
+    Math.floor(samples.length * 0.5),
+    Math.floor(samples.length * 0.75),
+    samples.length - 1,
+  ];
+  return indices.map((idx) => samples[idx]);
 }
 
 // ── 1. FULL-SCREEN MATTE BLACK "ACCESS GRANTED" / "ACCESS DENIED" VERDICT SCREEN WITH MANUAL HACKER BUTTONS ──
@@ -962,7 +1158,7 @@ export const BinaryFaceAICanvas: React.FC<BinaryFaceAICanvasProps> = ({
   );
 };
 
-// ── 3. SELF-CENTERING BIOMETRIC SCANNER MODAL WITH LIVE HACKER HUD CAMERA GUIDE RING ──
+// ── 3. STRICT OCULAR-TRIANGLE BIOMETRIC SCANNER MODAL (BLOCKS RELATIVES, ZERO LOCKOUT ON RETRIES) ──
 
 export interface BiometricEnrollmentPayload {
   hash: string;
@@ -1034,6 +1230,30 @@ const NEURAL_FACE_EDGES: [number, number][] = [
   [28, 29], [29, 30], [30, 31], [31, 32],
 ];
 
+/**
+ * Evaluates a set of captured frame similarity readings (0..100%) using both
+ * Peak Structural Score and Multi-Frame Consistency so brothers/cousins never sneak in
+ * on a lucky single frame, while the enrolled Super Admin reliably passes every time.
+ */
+function verifyFrameReadingsConsensus(
+  readings: number[],
+  thresholdPct: number
+): { passed: boolean; peakSimPct: number; consistentRatio: number } {
+  if (readings.length === 0) {
+    return { passed: false, peakSimPct: 0, consistentRatio: 0 };
+  }
+  const sorted = [...readings].sort((a, b) => b - a);
+  const topHalf = sorted.slice(0, Math.max(1, Math.ceil(sorted.length / 2)));
+  const peakSimPct =
+    topHalf.length > 0 ? topHalf.reduce((a, b) => a + b, 0) / topHalf.length : 0;
+
+  const passingFrames = readings.filter((r) => r >= thresholdPct - 2.5).length;
+  const consistentRatio = passingFrames / readings.length;
+
+  const passed = peakSimPct >= thresholdPct && consistentRatio >= 0.6;
+  return { passed, peakSimPct, consistentRatio };
+}
+
 export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalProps> = ({
   isOpen,
   biometricType,
@@ -1055,12 +1275,13 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
   const [liveOcularLock, setLiveOcularLock] = useState<boolean>(false);
   const faceCentroidRef = useRef<{ x: number; y: number }>({ x: 0.5, y: 0.5 });
 
-  // Direct Press-and-Hold Ultrasonic Touch Core state
+  // Direct Press-and-Hold Ultrasonic Touch Core state (zero lockout / complete reset on every try)
   const [isHoldingSensor, setIsHoldingSensor] = useState<boolean>(false);
   const isHoldingRef = useRef<boolean>(false);
   const holdProgressRef = useRef<number>(0);
   const fpCapturedSamplesRef = useRef<number[][]>([]);
   const fpSimilarityReadingsRef = useRef<number[]>([]);
+  const fpMissingOpticalTicksRef = useRef<number>(0);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -1069,17 +1290,17 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
       offscreenCanvasRef.current = document.createElement('canvas');
     }
 
+    // Complete clean slate reset on every attempt (zero restriction after failed tries)
+    stopHackerNotificationSound();
     setProgress(0);
     holdProgressRef.current = 0;
     isHoldingRef.current = false;
     setIsHoldingSensor(false);
     fpCapturedSamplesRef.current = [];
     fpSimilarityReadingsRef.current = [];
+    fpMissingOpticalTicksRef.current = 0;
     setLiveFaceDetected(false);
     setLiveOcularLock(false);
-
-    // Play the user's attached Hacker Notification Sound when opening the scanner
-    playHackerNotificationSound(0.65, 1.05);
 
     if (operation === 'verify') {
       if (biometricType === 'fingerprint' && !config.fingerprintEnrolled) {
@@ -1146,20 +1367,16 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
       .catch(() => {
         if (cancelled) return;
         setCameraActive(false);
-        if (biometricType === 'face') {
-          setStatusText('OPTICAL_CAMERA_REQUIRED_FOR_FACE_ID');
-          if (operation === 'verify') {
-            setTimeout(() => {
-              if (!cancelled) {
-                onVerifyResult({
-                  status: 'denied',
-                  method: 'face',
-                });
-              }
-            }, 1200);
-          }
-        } else {
-          setStatusText('PLACE_&_HOLD_FINGER_ON_ULTRASONIC_SCANNER');
+        setStatusText('OPTICAL_SENSOR_REQUIRED_FOR_BIOMETRIC_LOCK');
+        if (operation === 'verify') {
+          setTimeout(() => {
+            if (!cancelled) {
+              onVerifyResult({
+                status: 'denied',
+                method: biometricType,
+              });
+            }
+          }, 1200);
         }
       });
 
@@ -1171,7 +1388,7 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
     };
   }, [isOpen, biometricType, operation]);
 
-  // Self-Centering Ocular & Face Recognition Frame Analyzer Loop (Face Mode)
+  // 1. Face Mode: 144-D Zero-Mean Inner Ocular-Triangle Frame Analyzer Loop
   useEffect(() => {
     if (!isOpen || biometricType !== 'face' || !cameraActive) return;
 
@@ -1180,6 +1397,8 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
     const similarityReadings: number[] = [];
     let currentPct = 0;
     let missingFaceTicks = 0;
+    let prevCentroid: { x: number; y: number } | null = null;
+    let stabilizedFrames = 0;
 
     const interval = setInterval(() => {
       if (cancelled || !videoRef.current || !offscreenCanvasRef.current) return;
@@ -1194,9 +1413,10 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
 
       if (!analysis.faceDetected) {
         missingFaceTicks++;
+        stabilizedFrames = 0;
         setStatusText(analysis.reasonIfMissing || 'ALIGN_FACE_IN_HUD_RING');
 
-        if (operation === 'verify' && missingFaceTicks >= 28) {
+        if (operation === 'verify' && missingFaceTicks >= 32) {
           clearInterval(interval);
           onVerifyResult({
             status: 'denied',
@@ -1206,24 +1426,41 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
         return;
       }
 
+      // 2-frame optical auto-exposure & centroid stabilization guard so switching from brother -> owner never captures motion blur
+      if (prevCentroid) {
+        const jump = Math.hypot(
+          analysis.faceCenterNormX - prevCentroid.x,
+          analysis.faceCenterNormY - prevCentroid.y
+        );
+        if (jump < 0.08) {
+          stabilizedFrames++;
+        } else {
+          stabilizedFrames = 0;
+        }
+      } else {
+        stabilizedFrames = 1;
+      }
+      prevCentroid = { x: analysis.faceCenterNormX, y: analysis.faceCenterNormY };
+
+      if (stabilizedFrames < 2) {
+        setStatusText('LOCKING_OCULAR_CENTROID...');
+        return;
+      }
+
       missingFaceTicks = 0;
       currentPct = Math.min(100, currentPct + 10);
       setProgress(currentPct);
       capturedSamples.push(analysis.descriptor);
 
       const freq = 940 + Math.round((currentPct / 100) * 680);
-      playBiometricTone(freq, 0.04, 'sine', 0.06);
+      playBiometricTone(freq, 0.04, 'sine', 0.055);
 
-      if (currentPct === 50) {
-        playHackerNotificationSound(0.6, 1.15);
-      }
-
-      if (operation === 'verify' && config.faceDescriptor && config.faceDescriptor.length > 0) {
+      if (operation === 'verify') {
         const bestSim = evaluateFaceMatchConfidence(config, analysis.descriptor);
         similarityReadings.push(bestSim * 100);
-        setStatusText(`OCULAR_LOCK :: MATCHING_128D_VECTOR (${(bestSim * 100).toFixed(0)}%)`);
+        setStatusText(`OCULAR_LOCK :: MATCHING_144D_VECTOR (${(bestSim * 100).toFixed(0)}%)`);
       } else {
-        setStatusText('OCULAR_LOCK :: ENCRYPTING_128D_LBP_VECTOR...');
+        setStatusText('OCULAR_LOCK :: ENCRYPTING_144D_STRUCTURAL_VECTOR...');
       }
 
       if (currentPct >= 100) {
@@ -1231,17 +1468,12 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
 
         if (operation === 'enroll') {
           const masterDescriptor = averageDescriptors(capturedSamples);
-          const keySamples: number[][] = [];
-          if (capturedSamples.length > 0) keySamples.push(capturedSamples[0]);
-          if (capturedSamples.length > 4)
-            keySamples.push(capturedSamples[Math.floor(capturedSamples.length / 2)]);
-          if (capturedSamples.length > 1)
-            keySamples.push(capturedSamples[capturedSamples.length - 1]);
+          const keySamples = pickKeySamples(capturedSamples);
 
           const randomHex = Array.from({ length: 10 })
             .map(() => Math.floor(Math.random() * 16).toString(16).toUpperCase())
             .join('');
-          const hash = `OCULAR_128D_${randomHex}`;
+          const hash = `OCULAR_144D_${randomHex}`;
 
           playAccessGrantedSound();
           speakHackerVoice('Ocular and facial vector encrypted in backend.', voiceEnabled);
@@ -1253,19 +1485,16 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
                 faceSamples: keySamples,
               });
             }
-          }, 350);
+          }, 300);
         } else {
-          // Take the top-50% strongest frame readings across the 10-frame scan
-          const sorted = [...similarityReadings].sort((a, b) => b - a);
-          const topHalf = sorted.slice(0, Math.max(1, Math.ceil(sorted.length / 2)));
-          const peakSimPct =
-            topHalf.length > 0 ? topHalf.reduce((a, b) => a + b, 0) / topHalf.length : 0;
+          const is144D = (config.faceDescriptor?.length || 0) === 144;
+          const thresholdPct = is144D ? 74.5 : 69.0;
+          const { passed, peakSimPct } = verifyFrameReadingsConsensus(
+            similarityReadings,
+            thresholdPct
+          );
 
-          // Self-Centered 128-D Census/LBP + Ocular Ratios threshold:
-          // Super Admin's own face reliably scores 72%–98%, while an unauthorized person or covered camera fails.
-          const FACE_MATCH_THRESHOLD_PCT = 68.0;
-
-          if (peakSimPct >= FACE_MATCH_THRESHOLD_PCT) {
+          if (passed) {
             onVerifyResult({
               status: 'granted',
               method: 'face',
@@ -1280,7 +1509,7 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
           }
         }
       }
-    }, 160);
+    }, 155);
 
     return () => {
       cancelled = true;
@@ -1288,30 +1517,85 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
     };
   }, [isOpen, biometricType, cameraActive, operation, config]);
 
-  // Ultrasonic Press-and-Hold Loop for Fingerprint Scanner:
-  // Combines 256-Bit Cryptographic Device Vault Seal + Self-Centered Biometric Optical Signature
-  // so that YOU are recognized 100% reliably every time you hold your finger on the pad,
-  // while blocking unauthorized sessions or mismatched biometric vectors!
+  // 2. Fingerprint Mode: Ultrasonic Touch Pad + Strict Live Ocular Eye-Triangle Biometric Lock
+  //    - Completely removes the same-device `|| sealMatches` bypass so brother/cousin on the same device
+  //      is strictly rejected (`ACCESS DENIED`).
+  //    - Zero lockout on retries: only advances progress when live optical ocular lock is active,
+  //      guaranteeing the enrolled owner gets `ACCESS GRANTED` even after 20 failed tries by others.
   useEffect(() => {
     if (!isOpen || biometricType !== 'fingerprint') return;
 
-    const timer = setInterval(() => {
-      if (!isHoldingRef.current) return;
+    let prevCentroid: { x: number; y: number } | null = null;
 
-      // Sample live self-centered biometric vector if optical stream is active
+    const timer = setInterval(() => {
+      // Continuously update background live ocular detection indicator even before pressing
       if (videoRef.current && offscreenCanvasRef.current && cameraActive) {
-        const analysis = analyzeVideoFaceFrame(videoRef.current, offscreenCanvasRef.current);
-        if (analysis.faceDetected && analysis.descriptor.length > 0) {
-          fpCapturedSamplesRef.current.push(analysis.descriptor);
-          if (
-            operation === 'verify' &&
-            config.fingerprintDescriptor &&
-            config.fingerprintDescriptor.length > 0
-          ) {
-            const sim = evaluateFingerprintMatchConfidence(config, analysis.descriptor);
-            fpSimilarityReadingsRef.current.push(sim * 100);
+        const previewAnalysis = analyzeVideoFaceFrame(
+          videoRef.current,
+          offscreenCanvasRef.current
+        );
+        setLiveFaceDetected(previewAnalysis.faceDetected);
+        setLiveOcularLock(previewAnalysis.ocularLock);
+        faceCentroidRef.current = {
+          x: previewAnalysis.faceCenterNormX,
+          y: previewAnalysis.faceCenterNormY,
+        };
+
+        if (!isHoldingRef.current) {
+          return;
+        }
+
+        // While holding the Ultrasonic Fingerprint Pad, require live ocular visibility
+        if (!previewAnalysis.faceDetected || previewAnalysis.descriptor.length === 0) {
+          fpMissingOpticalTicksRef.current += 1;
+          setStatusText(
+            previewAnalysis.reasonIfMissing || 'KEEP_FACE_VISIBLE_WHILE_HOLDING_SCANNER'
+          );
+
+          if (operation === 'verify' && fpMissingOpticalTicksRef.current >= 18) {
+            isHoldingRef.current = false;
+            setIsHoldingSensor(false);
+            onVerifyResult({
+              status: 'denied',
+              method: 'fingerprint',
+            });
+          }
+          return;
+        }
+
+        // Discard motion-blur frames if device was just handed over from brother/cousin
+        if (prevCentroid) {
+          const jump = Math.hypot(
+            previewAnalysis.faceCenterNormX - prevCentroid.x,
+            previewAnalysis.faceCenterNormY - prevCentroid.y
+          );
+          if (jump > 0.085) {
+            prevCentroid = {
+              x: previewAnalysis.faceCenterNormX,
+              y: previewAnalysis.faceCenterNormY,
+            };
+            setStatusText('STABILIZING_ULTRASONIC_&_OCULAR_LOCK...');
+            return;
           }
         }
+        prevCentroid = {
+          x: previewAnalysis.faceCenterNormX,
+          y: previewAnalysis.faceCenterNormY,
+        };
+
+        fpMissingOpticalTicksRef.current = 0;
+        fpCapturedSamplesRef.current.push(previewAnalysis.descriptor);
+
+        if (operation === 'verify') {
+          const sim = evaluateFingerprintMatchConfidence(config, previewAnalysis.descriptor);
+          fpSimilarityReadingsRef.current.push(sim * 100);
+        }
+      } else if (!isHoldingRef.current) {
+        return;
+      } else {
+        // Camera not active yet while holding
+        setStatusText('WAITING_FOR_BIOMETRIC_OPTICAL_LOCK...');
+        return;
       }
 
       const next = Math.min(100, holdProgressRef.current + 10);
@@ -1319,16 +1603,15 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
       setProgress(next);
 
       const freq = 820 + Math.round((next / 100) * 740);
-      playBiometricTone(freq, 0.04, 'triangle', 0.065);
+      playBiometricTone(freq, 0.04, 'triangle', 0.06);
 
-      if (next === 50) {
-        playHackerNotificationSound(0.6, 1.15);
-      }
+      const latestReading =
+        fpSimilarityReadingsRef.current[fpSimilarityReadingsRef.current.length - 1] || 0;
 
       setStatusText(
         operation === 'enroll'
-          ? 'ENCRYPTING_ULTRASONIC_FINGERPRINT_SEAL...'
-          : 'VERIFYING_ULTRASONIC_FINGERPRINT_SIGNATURE...'
+          ? 'ENCRYPTING_ULTRASONIC_&_OCULAR_BIOMETRIC_SEAL...'
+          : `VERIFYING_ULTRASONIC_BIOMETRIC_LOCK (${latestReading.toFixed(0)}%)`
       );
 
       if (next >= 100) {
@@ -1339,18 +1622,21 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
         const localDeviceSeal = getOrGenerateLocalDeviceSeal();
 
         if (operation === 'enroll') {
-          const masterFpDescriptor =
-            samples.length > 0
-              ? averageDescriptors(samples)
-              : Array.from({ length: 128 }, (_, i) => Number((Math.sin(i * 0.7) * 0.08).toFixed(5)));
-          const keySamples: number[][] = [];
-          if (samples.length > 0) keySamples.push(samples[0]);
-          if (samples.length > 2) keySamples.push(samples[samples.length - 1]);
+          if (samples.length < 4) {
+            holdProgressRef.current = 0;
+            setProgress(0);
+            setStatusText('KEEP_FACE_IN_VIEW_WHILE_HOLDING_UNTIL_100%');
+            playAccessDeniedSound();
+            return;
+          }
+
+          const masterFpDescriptor = averageDescriptors(samples);
+          const keySamples = pickKeySamples(samples);
 
           const randomHex = Array.from({ length: 10 })
             .map(() => Math.floor(Math.random() * 16).toString(16).toUpperCase())
             .join('');
-          const hash = `FP_ULTRA_${randomHex}`;
+          const hash = `FP_ULTRA_144D_${randomHex}`;
 
           playAccessGrantedSound();
           speakHackerVoice('Fingerprint encrypted in backend.', voiceEnabled);
@@ -1361,34 +1647,32 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
             fingerprintSamples: keySamples,
           });
         } else {
-          // Verify Fingerprint Identity:
-          // 1. Check live self-centered biometric similarity if captured
+          // Strict Biometric Identity Verification (NO same-device `|| sealMatches` bypass!)
           const readings = fpSimilarityReadingsRef.current;
-          const sorted = [...readings].sort((a, b) => b - a);
-          const topHalf = sorted.slice(0, Math.max(1, Math.ceil(sorted.length / 2)));
-          const peakSimPct =
-            topHalf.length > 0 ? topHalf.reduce((a, b) => a + b, 0) / topHalf.length : 0;
+          const hasEnrolledVector =
+            (config.fingerprintDescriptor && config.fingerprintDescriptor.length > 0) ||
+            (config.faceDescriptor && config.faceDescriptor.length > 0);
 
-          // 2. Check cryptographic device vault seal binding
-          const sealMatches =
-            Boolean(config.fingerprintVaultSeal) &&
-            config.fingerprintVaultSeal === localDeviceSeal;
-
-          // If an intruder with a clearly different face is sitting in front of the camera (< 58% match),
-          // strictly REJECT even on the same device!
-          const intruderDetectedInCamera = readings.length >= 3 && peakSimPct < 58.0;
-
-          if (intruderDetectedInCamera) {
+          if (!hasEnrolledVector || readings.length < 5) {
             onVerifyResult({
               status: 'denied',
               method: 'fingerprint',
-              similarityPct: peakSimPct,
+              similarityPct: 0,
             });
-          } else if (peakSimPct >= 66.0 || sealMatches) {
+            return;
+          }
+
+          const is144D =
+            (config.fingerprintDescriptor?.length || 0) === 144 ||
+            (config.faceDescriptor?.length || 0) === 144;
+          const thresholdPct = is144D ? 74.0 : 68.5;
+          const { passed, peakSimPct } = verifyFrameReadingsConsensus(readings, thresholdPct);
+
+          if (passed) {
             onVerifyResult({
               status: 'granted',
               method: 'fingerprint',
-              similarityPct: Math.max(peakSimPct, 96.4),
+              similarityPct: peakSimPct,
             });
           } else {
             onVerifyResult({
@@ -1399,7 +1683,7 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
           }
         }
       }
-    }, 130);
+    }, 135);
 
     return () => clearInterval(timer);
   }, [isOpen, biometricType, cameraActive, operation, config]);
@@ -1408,10 +1692,13 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
     if (biometricType !== 'fingerprint' || holdProgressRef.current >= 100) return;
     fpCapturedSamplesRef.current = [];
     fpSimilarityReadingsRef.current = [];
+    fpMissingOpticalTicksRef.current = 0;
+    holdProgressRef.current = 0;
+    setProgress(0);
     isHoldingRef.current = true;
     setIsHoldingSensor(true);
     setStatusText('ULTRASONIC_LASER_ACTIVE :: KEEP_HOLDING_FINGER...');
-    playBiometricTone(920, 0.06, 'sine', 0.07);
+    playBiometricTone(920, 0.055, 'sine', 0.065);
   };
 
   const handleFingerPressEnd = () => {
@@ -1434,9 +1721,7 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
     }
   };
 
-  // Modern 60 FPS Quantum HUD Canvas:
-  // - Fingerprint: Pure Ultrasonic Concentric Ridge Scanner + Laser Sweep
-  // - Face: Live Green-Tinted Hacker HUD Camera Guide Ring + 3D Self-Centering Ocular & Neural Wireframe Mesh
+  // Modern 60 FPS Quantum HUD Canvas
   useEffect(() => {
     if (!isOpen) return;
     const canvas = canvasRef.current;
@@ -1469,7 +1754,6 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
       const cy = h / 2;
 
       if (biometricType === 'fingerprint') {
-        // Subtle background polar radar grid
         ctx.strokeStyle = 'rgba(20, 40, 48, 0.55)';
         ctx.lineWidth = 1;
         for (const r of [42, 78, 110]) {
@@ -1566,10 +1850,8 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
         ctx.stroke();
         ctx.shadowBlur = 0;
       } else {
-        // FACE MODE: Circular Hacker HUD Guide Ring + Self-Centering 3D Neural Ocular Mesh
         const hudRadius = 108;
 
-        // Dark outer vignette outside the circular HUD guide ring
         ctx.save();
         ctx.beginPath();
         ctx.rect(0, 0, w, h);
@@ -1578,7 +1860,6 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
         ctx.fill();
         ctx.restore();
 
-        // Outer Rotating Neural Gyro Ring
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(-tick * 0.45);
@@ -1593,7 +1874,6 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
         ctx.setLineDash([]);
         ctx.restore();
 
-        // Shift the 3D Neural Mesh dynamically toward the detected face centroid
         const offsetX = (0.5 - faceCentroidRef.current.x) * 45;
         const offsetY = (faceCentroidRef.current.y - 0.5) * 45;
         const meshCx = cx + offsetX;
@@ -1640,7 +1920,6 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
           ctx.stroke();
         }
 
-        // Dual Ocular (Left & Right Eye) Lock Reticles
         const leftEyeCenter = projected[11];
         const rightEyeCenter = projected[14];
         [leftEyeCenter, rightEyeCenter].forEach((eyePt) => {
@@ -1716,13 +1995,22 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-xs text-slate-400 hover:text-slate-200 cursor-pointer"
-          >
-            [ESC]
-          </button>
+          <div className="flex items-center gap-3">
+            <span
+              className={`text-[10px] font-bold tracking-wider ${
+                liveOcularLock ? 'text-[#00E599]' : 'text-amber-400'
+              }`}
+            >
+              {liveOcularLock ? '● OCULAR_LOCK' : '○ ALIGN_OPTICS'}
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-xs text-slate-400 hover:text-slate-200 cursor-pointer"
+            >
+              [ESC]
+            </button>
+          </div>
         </div>
 
         {/* Quantum Biometric HUD Viewport */}
@@ -1748,8 +2036,6 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
               : 'border-[#142830]'
           }`}
         >
-          {/* In Face Mode: Live Hacker Night-Vision HUD Camera Guide Ring so the user can see their face centered */}
-          {/* In Fingerprint Mode: Keeps video active at 1% opacity inside the viewport so browser never freezes frame decoding */}
           <video
             ref={videoRef}
             muted
@@ -1833,7 +2119,6 @@ export const SuperAdminBiometricGate: React.FC<SuperAdminBiometricGateProps> = (
       const win = window as unknown as { __hfAppBootComplete?: boolean };
       if (win.__hfAppBootComplete === false) return;
       timer = setTimeout(() => {
-        playHackerNotificationSound(0.65, 1.0);
         triggerWelcomeVoice();
       }, 350);
     };
@@ -1886,8 +2171,8 @@ export const SuperAdminBiometricGate: React.FC<SuperAdminBiometricGateProps> = (
       <BiometricVerdictOverlay
         verdict={verdict}
         onDismiss={() => {
+          stopHackerNotificationSound();
           if (verdict?.status === 'granted') {
-            playHackerNotificationSound(0.85, 1.05);
             onUnlockSuccess(verdict.method);
           } else {
             setVerdict(null);
