@@ -437,9 +437,9 @@ export default function SuperAdminPage() {
             ...data,
             fingerprintEnrolled: Boolean(
               data.fingerprintEnrolled &&
-                isResNet34Hash(data.fingerprintHash) &&
-                Array.isArray(data.fingerprintDescriptor) &&
-                data.fingerprintDescriptor.length === 128
+                (data.fingerprintVisitorId ||
+                  data.fingerprintVaultSeal ||
+                  data.fingerprintHash)
             ),
             faceEnrolled: Boolean(
               data.faceEnrolled &&
@@ -1531,32 +1531,34 @@ export default function SuperAdminPage() {
         onDismiss={() => setSettingsVerdict(null)}
       />
 
-      {/* ── TOP WORKSTATION STATUS BAR ── */}
-      <div className="bg-[#080D14] border border-[#142830] rounded-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3">
-        {/* Left: Navigation Mode Switcher */}
-        <div className="flex flex-wrap items-center gap-2">
+      {/* ── TOP WORKSTATION STATUS BAR (MOBILE-FIRST RESPONSIVE) ── */}
+      <div className="bg-[#080D14] border border-[#142830] rounded-lg p-2.5 sm:px-3.5 sm:py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        {/* Left: Navigation Mode Switcher (Clean 3-Col Grid on Mobile, Flex on Desktop) */}
+        <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 w-full lg:w-auto">
           <button
             type="button"
             onClick={() => setActiveTab('accounts')}
-            className={`px-3 py-1.5 rounded text-xs font-bold tracking-wider uppercase transition-all cursor-pointer border ${
+            className={`px-2 sm:px-3 py-2 sm:py-1.5 rounded text-[11px] sm:text-xs font-bold tracking-wider uppercase transition-all cursor-pointer border text-center truncate ${
               activeTab === 'accounts'
                 ? 'bg-[#00E599]/15 text-[#00E599] border-[#00E599]/40'
                 : 'bg-[#05080D] text-slate-400 border-[#142830] hover:text-slate-200'
             }`}
           >
-            [01] WORKSTATION ({totalClients})
+            <span className="sm:hidden">[01] NODES ({totalClients})</span>
+            <span className="hidden sm:inline">[01] WORKSTATION ({totalClients})</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('subscriptions')}
-            className={`px-3 py-1.5 rounded text-xs font-bold tracking-wider uppercase transition-all cursor-pointer border flex items-center gap-1.5 ${
+            className={`px-2 sm:px-3 py-2 sm:py-1.5 rounded text-[11px] sm:text-xs font-bold tracking-wider uppercase transition-all cursor-pointer border flex items-center justify-center gap-1 sm:gap-1.5 truncate ${
               activeTab === 'subscriptions'
                 ? 'bg-[#00E599]/15 text-[#00E599] border-[#00E599]/40'
                 : 'bg-[#05080D] text-slate-400 border-[#142830] hover:text-slate-200'
             }`}
           >
-            <span>[02] SUBSCRIPTIONS</span>
+            <span className="sm:hidden">[02] SUBS</span>
+            <span className="hidden sm:inline">[02] SUBSCRIPTIONS</span>
             {pendingRequestsCount > 0 && (
               <span className="px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] tabular-nums">
                 {pendingRequestsCount}
@@ -1567,30 +1569,30 @@ export default function SuperAdminPage() {
           <button
             type="button"
             onClick={() => setActiveTab('security')}
-            className={`px-3 py-1.5 rounded text-xs font-bold tracking-wider uppercase transition-all cursor-pointer border flex items-center gap-1.5 ${
+            className={`px-2 sm:px-3 py-2 sm:py-1.5 rounded text-[11px] sm:text-xs font-bold tracking-wider uppercase transition-all cursor-pointer border flex items-center justify-center gap-1 sm:gap-1.5 truncate ${
               activeTab === 'security'
                 ? 'bg-[#00E599]/15 text-[#00E599] border-[#00E599]/40'
                 : 'bg-[#05080D] text-slate-400 border-[#142830] hover:text-slate-200'
             }`}
           >
-            <Fingerprint className="w-3.5 h-3.5 text-[#00E599]" />
+            <Fingerprint className="w-3.5 h-3.5 text-[#00E599] shrink-0 hidden sm:inline" />
             <span>[03] SETTINGS</span>
             {!hasEnrolledBiometrics(adminSecConfig) && (
-              <span className="px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px]">
+              <span className="hidden sm:inline px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px]">
                 SETUP
               </span>
             )}
           </button>
         </div>
 
-        {/* Center: Live System Precision Clock */}
-        <div className="hidden md:flex items-center gap-2 text-sm sm:text-base font-bold text-slate-200 tracking-widest tabular-nums">
+        {/* Center: Live System Precision Clock (Desktop) */}
+        <div className="hidden xl:flex items-center gap-2 text-sm font-bold text-slate-200 tracking-widest tabular-nums">
           <span>{clockText}</span>
         </div>
 
-        {/* Right: Database Memory Blocks + Lock Now + Audio Toggle + Sync + Register Client Shop */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="hidden sm:flex flex-col items-end">
+        {/* Right: Quick Action Toolbar (Cleanly aligned row on mobile & desktop) */}
+        <div className="flex items-center justify-between sm:justify-end gap-2 pt-2 lg:pt-0 border-t lg:border-t-0 border-[#142830] w-full lg:w-auto">
+          <div className="hidden md:flex flex-col items-end mr-1">
             <div className="flex items-center gap-0.5">
               {Array.from({ length: 14 }).map((_, i) => (
                 <span
@@ -1608,45 +1610,47 @@ export default function SuperAdminPage() {
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={handleLockBiometricGateNow}
-            title="Lock Super Admin Panel & Open 0/1 Binary Face Biometric Gate"
-            className="px-2.5 py-1.5 rounded bg-[#05080D] hover:bg-[#0D1A26] text-[#00E599] border border-[#00E599]/40 text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <Lock className="w-3.5 h-3.5" />
-            <span>[ LOCK_NOW ]</span>
-          </button>
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={handleLockBiometricGateNow}
+              title="Lock Super Admin Panel & Open 0/1 Binary Face Biometric Gate"
+              className="px-2.5 py-1.5 rounded bg-[#05080D] hover:bg-[#0D1A26] text-[#00E599] border border-[#00E599]/40 text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>[ LOCK ]</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setSoundEnabled((prev) => !prev)}
-            title={soundEnabled ? 'Hacker Audio Beeps: ON' : 'Hacker Audio Beeps: MUTED'}
-            className={`p-2 rounded border transition-colors cursor-pointer ${
-              soundEnabled
-                ? 'bg-[#00E599]/10 text-[#00E599] border-[#00E599]/40'
-                : 'bg-[#05080D] text-slate-500 border-[#142830]'
-            }`}
-          >
-            {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-          </button>
+            <button
+              type="button"
+              onClick={() => setSoundEnabled((prev) => !prev)}
+              title={soundEnabled ? 'Hacker Audio Beeps: ON' : 'Hacker Audio Beeps: MUTED'}
+              className={`p-1.5 sm:p-2 rounded border transition-colors cursor-pointer shrink-0 ${
+                soundEnabled
+                  ? 'bg-[#00E599]/10 text-[#00E599] border-[#00E599]/40'
+                  : 'bg-[#05080D] text-slate-500 border-[#142830]'
+              }`}
+            >
+              {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+            </button>
 
-          <button
-            type="button"
-            onClick={() => fetchTenants(false)}
-            disabled={refreshing}
-            title="Sync Backend Telemetry"
-            className="p-2 rounded bg-[#05080D] hover:bg-[#0D1722] text-[#00E599] border border-[#142830] transition-colors cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-          </button>
+            <button
+              type="button"
+              onClick={() => fetchTenants(false)}
+              disabled={refreshing}
+              title="Sync Backend Telemetry"
+              className="p-1.5 sm:p-2 rounded bg-[#05080D] hover:bg-[#0D1722] text-[#00E599] border border-[#142830] transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
 
           <button
             type="button"
             onClick={() => setShowAddModal(true)}
-            className="px-3.5 py-1.5 rounded bg-[#38BDF8] hover:bg-[#7DD3FC] text-[#05080D] text-xs font-bold tracking-wide transition-colors cursor-pointer shadow-[0_0_15px_rgba(56,189,248,0.25)]"
+            className="px-3 py-1.5 rounded bg-[#38BDF8] hover:bg-[#7DD3FC] text-[#05080D] text-[11px] sm:text-xs font-bold tracking-wide transition-colors cursor-pointer shadow-[0_0_15px_rgba(56,189,248,0.25)] shrink-0"
           >
-            Register Client Shop
+            + Register Shop
           </button>
         </div>
       </div>
@@ -2173,26 +2177,26 @@ export default function SuperAdminPage() {
           </div>
 
           {/* Two Clean Biometric Cards: Fingerprint & Face Recognition (Stored as Encrypted Backend Vector, No Image) */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-4">
             {/* 01. FINGERPRINT */}
-            <div className="bg-[#080D14] border border-[#142830] rounded-lg p-5 flex flex-col justify-between space-y-5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-[#05080D] border border-[#142830] flex items-center justify-center">
+            <div className="bg-[#080D14] border border-[#142830] rounded-lg p-4 sm:p-5 flex flex-col justify-between space-y-4 sm:space-y-5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-lg bg-[#05080D] border border-[#142830] flex items-center justify-center shrink-0">
                     <Fingerprint className="w-5 h-5 text-[#00E599]" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <h3 className="text-sm font-bold text-slate-100">FINGERPRINT</h3>
-                    <p className="text-[11px] text-slate-400">
+                    <p className="text-[11px] text-slate-400 truncate">
                       {adminSecConfig.fingerprintEnrolled
-                        ? `BACKEND_HASH :: ${adminSecConfig.fingerprintHash}`
+                        ? `HASH :: ${adminSecConfig.fingerprintHash || 'FPJS_LOCKED'}`
                         : 'NO_CREDENTIAL_STORED'}
                     </p>
                   </div>
                 </div>
 
                 <span
-                  className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold border shrink-0 ${
                     adminSecConfig.fingerprintEnrolled
                       ? 'bg-[#00E599]/15 text-[#00E599] border-[#00E599]/40'
                       : 'bg-slate-800 text-slate-400 border-slate-700'
@@ -2211,10 +2215,10 @@ export default function SuperAdminPage() {
                       operation: 'enroll',
                     })
                   }
-                  className="flex-1 py-2.5 px-4 rounded bg-[#00E599] hover:bg-[#34D399] text-[#05080D] text-xs font-bold tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+                  className="flex-1 py-2.5 px-3 sm:px-4 rounded bg-[#00E599] hover:bg-[#34D399] text-[#05080D] text-xs font-bold tracking-wider flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <Fingerprint className="w-4 h-4" />
-                  <span>
+                  <Fingerprint className="w-4 h-4 shrink-0" />
+                  <span className="truncate">
                     {adminSecConfig.fingerprintEnrolled
                       ? '[ UPDATE FINGERPRINT ]'
                       : '[ SET FINGERPRINT ]'}
@@ -2229,13 +2233,14 @@ export default function SuperAdminPage() {
                         ...adminSecConfig,
                         fingerprintEnrolled: false,
                         fingerprintHash: '',
+                        fingerprintVisitorId: '',
                         fingerprintVaultSeal: '',
                         fingerprintDescriptor: [],
                         fingerprintSamples: [],
                       });
                       toast('Fingerprint removed from backend.', 'info');
                     }}
-                    className="py-2.5 px-3 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-bold cursor-pointer"
+                    className="py-2.5 px-3 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-bold cursor-pointer shrink-0"
                     title="Remove Fingerprint"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -2245,24 +2250,24 @@ export default function SuperAdminPage() {
             </div>
 
             {/* 02. FACE RECOGNITION (NO IMAGE STORED OR DISPLAYED - ENCRYPTED BACKEND VECTOR ONLY) */}
-            <div className="bg-[#080D14] border border-[#142830] rounded-lg p-5 flex flex-col justify-between space-y-5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-[#05080D] border border-[#142830] flex items-center justify-center">
+            <div className="bg-[#080D14] border border-[#142830] rounded-lg p-4 sm:p-5 flex flex-col justify-between space-y-4 sm:space-y-5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-lg bg-[#05080D] border border-[#142830] flex items-center justify-center shrink-0">
                     <ScanFace className="w-5 h-5 text-[#38BDF8]" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <h3 className="text-sm font-bold text-slate-100">FACE RECOGNITION</h3>
-                    <p className="text-[11px] text-slate-400">
+                    <p className="text-[11px] text-slate-400 truncate">
                       {adminSecConfig.faceEnrolled
-                        ? `BACKEND_VECTOR :: ${adminSecConfig.faceHash}`
+                        ? `VECTOR :: ${adminSecConfig.faceHash}`
                         : 'NO_VECTOR_STORED'}
                     </p>
                   </div>
                 </div>
 
                 <span
-                  className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold border shrink-0 ${
                     adminSecConfig.faceEnrolled
                       ? 'bg-[#38BDF8]/15 text-[#38BDF8] border-[#38BDF8]/40'
                       : 'bg-slate-800 text-slate-400 border-slate-700'
@@ -2281,12 +2286,12 @@ export default function SuperAdminPage() {
                       operation: 'enroll',
                     })
                   }
-                  className="flex-1 py-2.5 px-4 rounded bg-[#38BDF8] hover:bg-[#7DD3FC] text-[#05080D] text-xs font-bold tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+                  className="flex-1 py-2.5 px-3 sm:px-4 rounded bg-[#38BDF8] hover:bg-[#7DD3FC] text-[#05080D] text-xs font-bold tracking-wider flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <ScanFace className="w-4 h-4" />
-                  <span>
+                  <ScanFace className="w-4 h-4 shrink-0" />
+                  <span className="truncate">
                     {adminSecConfig.faceEnrolled
-                      ? '[ UPDATE FACE RECOGNITION ]'
+                      ? '[ UPDATE FACE ]'
                       : '[ SET FACE RECOGNITION ]'}
                   </span>
                 </button>
@@ -2304,7 +2309,7 @@ export default function SuperAdminPage() {
                       });
                       toast('Face vector removed from backend.', 'info');
                     }}
-                    className="py-2.5 px-3 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-bold cursor-pointer"
+                    className="py-2.5 px-3 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-bold cursor-pointer shrink-0"
                     title="Remove Face Recognition"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -2335,19 +2340,19 @@ export default function SuperAdminPage() {
               <span className="font-bold text-slate-100">BACKUP PASSCODE</span>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 w-full sm:w-auto">
               <input
                 type="password"
                 required
                 value={passcodeDraft}
                 onChange={(e) => setPasscodeDraft(e.target.value)}
                 placeholder="0101"
-                className="w-40 px-3 py-1.5 rounded bg-[#05080D] border border-[#142830] text-xs font-bold text-[#00E599] tracking-widest focus:outline-none focus:border-[#00E599]"
+                className="flex-1 sm:w-40 px-3 py-2 sm:py-1.5 rounded bg-[#05080D] border border-[#142830] text-xs font-bold text-[#00E599] tracking-widest focus:outline-none focus:border-[#00E599]"
               />
               <button
                 type="submit"
                 disabled={savingSecConfig}
-                className="px-4 py-1.5 rounded bg-[#00E599] hover:bg-[#34D399] text-[#05080D] font-bold text-xs cursor-pointer disabled:opacity-50"
+                className="px-4 py-2 sm:py-1.5 rounded bg-[#00E599] hover:bg-[#34D399] text-[#05080D] font-bold text-xs cursor-pointer disabled:opacity-50 shrink-0"
               >
                 {savingSecConfig ? 'SAVING...' : '[ SAVE ]'}
               </button>
@@ -2355,11 +2360,11 @@ export default function SuperAdminPage() {
           </form>
         </div>
       ) : (
-        /* ── 3-PANE TILING HACKER WORKSTATION LAYOUT ── */
+        /* ── 3-PANE TILING HACKER WORKSTATION LAYOUT (MOBILE-FIRST ORDERING) ── */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
-          {/* ── LEFT PANE (3 Cols): LIVE SCROLLING BACKEND REQUEST & SQL/SYNC CODE TERMINAL ── */}
-          <div className="lg:col-span-3 bg-[#080D14] border border-[#142830] rounded-lg p-3.5 flex flex-col justify-between min-h-[420px] lg:min-h-[680px]">
-            <div className="space-y-1">
+          {/* ── LEFT PANE (3 Cols on Desktop, Compact Bottom Console on Mobile): LIVE SCROLLING BACKEND STREAM ── */}
+          <div className="order-2 lg:order-1 lg:col-span-3 bg-[#080D14] border border-[#142830] rounded-lg p-3.5 flex flex-col justify-between max-h-[240px] lg:max-h-none min-h-[190px] lg:min-h-[680px]">
+            <div className="space-y-1 overflow-y-auto lg:overflow-hidden">
               <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#142830] text-[10px] text-slate-400">
                 <span className="flex items-center gap-1.5 text-[#00E599] font-bold">
                   <Terminal className="w-3.5 h-3.5" />
@@ -2404,7 +2409,7 @@ export default function SuperAdminPage() {
             </div>
 
             {selectedTenant && (
-              <div className="mt-4 pt-2.5 border-t border-[#142830] text-[10px] space-y-1 text-slate-400">
+              <div className="mt-3 lg:mt-4 pt-2 border-t border-[#142830] text-[10px] space-y-1 text-slate-400 shrink-0">
                 <div className="flex items-center justify-between">
                   <span className="text-[#38BDF8] font-bold">TARGET_NODE:</span>
                   <span className="text-slate-200 font-bold truncate max-w-[140px]">
@@ -2421,11 +2426,11 @@ export default function SuperAdminPage() {
             )}
           </div>
 
-          {/* ── RIGHT 9 COLUMNS: TOP (CENTER 3D GLOBE + RIGHT WAVEFORM/TREE/500MB) & BOTTOM (CLIENT TABLE) ── */}
-          <div className="lg:col-span-9 flex flex-col gap-3">
+          {/* ── RIGHT 9 COLUMNS (Shown First on Mobile): TOP (3D GLOBE + WAVEFORM) & BOTTOM (CLIENT SHOP ACCOUNTS) ── */}
+          <div className="order-1 lg:order-2 lg:col-span-9 flex flex-col gap-3">
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
-              {/* CENTER PANE: High-Detail Continental 3D Globe with Flowing Blurred Background Code */}
-              <div className="xl:col-span-7 bg-[#080D14] border border-[#142830] rounded-lg overflow-hidden min-h-[380px] flex flex-col">
+              {/* CENTER PANE: High-Detail Continental 3D Globe */}
+              <div className="xl:col-span-7 bg-[#080D14] border border-[#142830] rounded-lg overflow-hidden min-h-[260px] sm:min-h-[380px] flex flex-col">
                 <CyberGlobeCanvas
                   nodes={globeNodes}
                   selectedNodeId={selectedTenant?.id || null}
@@ -2776,7 +2781,157 @@ export default function SuperAdminPage() {
                 </div>
               </div>
 
-              <div className="overflow-x-auto">
+              {/* ── MOBILE CARDS VIEW (< 768px) FOR CLIENT SHOP ACCOUNTS (ZERO HORIZONTAL SCROLL) ── */}
+              <div className="block md:hidden divide-y divide-[#142830]/70">
+                {loading ? (
+                  <div className="px-4 py-8 text-center text-xs text-slate-500">
+                    Scanning active client nodes...
+                  </div>
+                ) : filteredTenants.length === 0 ? (
+                  <div className="px-4 py-8 text-center text-xs text-slate-500">
+                    No matching client shop accounts.
+                  </div>
+                ) : (
+                  filteredTenants.map((t, idx) => {
+                    const isOwner = t.ownerEmail === 'threadsandtailsshop@gmail.com';
+                    const isSelected = selectedTenant?.id === t.id;
+                    const subEval = evaluateSubscriptionAccess(t, isOwner);
+                    const isFree = subEval.effectiveStatus === 'free';
+                    const barPercent = Math.min(
+                      100,
+                      Math.max(12, Math.round(((t.bytesUsed || 0) / maxTenantBytes) * 100))
+                    );
+
+                    return (
+                      <div
+                        key={t.id}
+                        onClick={() => handleSelectTenantNode(t, idx)}
+                        className={`p-3.5 space-y-2.5 transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#00E599]/[0.08] border-l-2 border-l-[#00E599]'
+                            : 'hover:bg-[#0D1722]/60'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${
+                                t.status === 'suspended'
+                                  ? 'bg-rose-500'
+                                  : isSelected
+                                  ? 'bg-[#38BDF8] shadow-[0_0_8px_#38BDF8]'
+                                  : 'bg-[#00E599]'
+                              }`}
+                            />
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-100 text-xs truncate">
+                                {t.shopName}
+                              </p>
+                              <p className="text-[11px] text-slate-400 truncate">{t.ownerEmail}</p>
+                            </div>
+                          </div>
+
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold border shrink-0 ${
+                              t.status === 'suspended'
+                                ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                                : isFree
+                                ? 'bg-[#38BDF8]/15 text-[#38BDF8] border-[#38BDF8]/30'
+                                : 'bg-[#00E599]/15 text-[#00E599] border-[#00E599]/30'
+                            }`}
+                          >
+                            {t.status === 'suspended'
+                              ? 'SUSPENDED'
+                              : isFree
+                              ? 'FREE'
+                              : subEval.effectiveStatus.toUpperCase()}
+                          </span>
+                        </div>
+
+                        {/* Data Usage Bar & Stats */}
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px] tabular-nums">
+                            <span className="text-slate-400">
+                              DATA_USAGE · {t.recordsCount.toLocaleString()} recs
+                            </span>
+                            <span className="font-bold text-[#00E599]">
+                              {formatDataSize(t.bytesUsed)}
+                            </span>
+                          </div>
+                          <div className="w-full h-2.5 bg-[#122028] rounded-[2px] overflow-hidden p-[1px] border border-[#1A2F3A]">
+                            <div
+                              className="h-full bg-[#00E599] shadow-[0_0_8px_rgba(0,229,153,0.45)] transition-all duration-300"
+                              style={{ width: `${barPercent}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Mobile Tactical Action Buttons */}
+                        <div onClick={(e) => e.stopPropagation()}>
+                          {isOwner ? (
+                            <span className="inline-block text-[10px] text-[#00E599] font-bold">
+                              ROOT_ADMIN // PROTECTED
+                            </span>
+                          ) : (
+                            <div className="grid grid-cols-4 gap-1.5 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleFreeAccess(t)}
+                                disabled={togglingSubTenantId === t.id}
+                                className="py-1.5 px-2 rounded bg-[#0C1822] hover:bg-[#132634] text-slate-200 border border-[#1E3646] text-[10px] font-bold text-center truncate cursor-pointer"
+                              >
+                                {isFree ? 'Make Paid' : 'Make Free'}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleBackupTenant(t)}
+                                disabled={backingUpId === t.id}
+                                className={`py-1.5 px-2 rounded text-[10px] font-bold border text-center truncate cursor-pointer ${
+                                  t.autoBackupEnabled
+                                    ? 'bg-[#00E599]/15 text-[#00E599] border-[#00E599]/40'
+                                    : 'bg-[#0C1822] text-[#38BDF8] border-[#1E3646]'
+                                }`}
+                              >
+                                {backingUpId === t.id
+                                  ? 'Saving...'
+                                  : t.autoBackupEnabled
+                                  ? 'Synced'
+                                  : 'Backup'}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openHackerActionModal(
+                                    t.status === 'active' ? 'suspend' : 'activate',
+                                    t
+                                  )
+                                }
+                                className="py-1.5 px-2 rounded bg-[#0C1822] hover:bg-[#132634] text-slate-300 border border-[#1E3646] text-[10px] font-bold text-center truncate cursor-pointer"
+                              >
+                                {t.status === 'active' ? 'Suspend' : 'Activate'}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => openHackerActionModal('delete', t)}
+                                className="py-1.5 px-2 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>Purge</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* ── DESKTOP TABLE VIEW (md+) ── */}
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-[#142830] text-[11px] text-slate-400 bg-[#070C12]">
@@ -3539,14 +3694,15 @@ export default function SuperAdminPage() {
               fingerprintEnrolled: true,
               fingerprintHash: payload.hash,
               fingerprintEnrolledAt: new Date().toISOString(),
+              fingerprintVisitorId: payload.fingerprintVisitorId || '',
               fingerprintVaultSeal: payload.fingerprintVaultSeal || '',
               fingerprintTouchSpot: payload.fingerprintTouchSpot || { x: 0.5, y: 0.5 },
               fingerprintDescriptor: newFpDesc,
               fingerprintSamples: newFpSamples,
             });
             sessionStorage.setItem('hf_superadmin_biometric_unlocked', 'true');
-            pushTerminalTrace('TRACE', 'ENROLL_RESNET34_FP::OK', payload.hash);
-            success(`ResNet-34 Fingerprint & Secret Touch-Spot encrypted! Click [ LOCK_NOW ] to test.`);
+            pushTerminalTrace('TRACE', 'ENROLL_FPJS_ULTRA::OK', payload.hash);
+            success(`Fingerprint signature encrypted! Click [ LOCK ] anytime to test.`);
           } else {
             const newFaceDesc = payload.faceDescriptor || [];
             const newFaceSamples = payload.faceSamples || [];

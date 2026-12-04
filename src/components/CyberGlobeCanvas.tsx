@@ -787,18 +787,20 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
   };
 
   return (
-    <div className="relative w-full h-full min-h-[360px] flex flex-col justify-between select-none bg-[#05080D]">
+    <div className="relative w-full h-full min-h-[260px] sm:min-h-[360px] flex flex-col justify-between select-none bg-[#05080D]">
       {/* Subtle Top Corner Controls */}
-      <div className="absolute top-2.5 left-3 right-3 z-10 flex items-center justify-between pointer-events-none">
-        <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400">
-          <span className="w-2 h-2 rounded-full bg-[#00E599] shadow-[0_0_8px_#00E599] animate-pulse" />
-          <span className="text-slate-200 font-bold tracking-wider">GLOBAL_NODE_MAP // LIVE_FEED</span>
+      <div className="absolute top-2.5 left-3 right-3 z-10 flex items-center justify-between pointer-events-none gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px] font-mono text-slate-400 min-w-0">
+          <span className="w-2 h-2 rounded-full bg-[#00E599] shadow-[0_0_8px_#00E599] animate-pulse shrink-0" />
+          <span className="text-slate-200 font-bold tracking-wider truncate">
+            GLOBAL_NODE_MAP // LIVE
+          </span>
         </div>
 
         <button
           type="button"
           onClick={() => setAutoRotate((prev) => !prev)}
-          className={`pointer-events-auto px-2 py-0.5 rounded text-[10px] font-mono border transition-colors flex items-center gap-1 cursor-pointer ${
+          className={`pointer-events-auto px-2 py-0.5 rounded text-[10px] font-mono border transition-colors flex items-center gap-1 cursor-pointer shrink-0 ${
             autoRotate
               ? 'bg-[#00E599]/10 text-[#00E599] border-[#00E599]/30'
               : 'bg-[#0A1118] text-slate-400 border-[#142830] hover:text-slate-200'
@@ -810,7 +812,7 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
       </div>
 
       {/* Interactive 3D Continental Globe Canvas with Flowing Blurred Background Code */}
-      <div className="relative flex-1 w-full min-h-[340px] flex items-center justify-center">
+      <div className="relative flex-1 w-full min-h-[260px] sm:min-h-[340px] flex items-center justify-center">
         <canvas
           ref={canvasRef}
           onPointerDown={handlePointerDown}
@@ -820,7 +822,7 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
             isDraggingRef.current = false;
             setHoveredNodeId(null);
           }}
-          className={`w-full h-full min-h-[340px] ${
+          className={`w-full h-full min-h-[260px] sm:min-h-[340px] touch-none ${
             hoveredNodeId ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
           }`}
         />
