@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as faceapi from '@vladmandic/face-api';
-import FingerprintJS from '@fingerprintjs/fingerprintjs';
 import {
   Fingerprint,
   ScanFace,
@@ -13,26 +12,208 @@ import {
 export const HACKER_NOTIFICATION_SOUND_URL =
   '/assets/aistudio/notification-process-complete-slava-pogorelsky-1-00-03_0e701a99.mp3';
 
-export interface FingerprintTouchSpot {
-  x: number;
-  y: number;
+// ── 4-MODE CUSTOMIZABLE CYBER THEME SYSTEM ──
+
+export type CyberThemeId = 'emerald' | 'crimson' | 'gold' | 'cyan';
+
+export interface CyberThemePalette {
+  id: CyberThemeId;
+  name: string;
+  shortLabel: string;
+  primary: string;
+  primaryHover: string;
+  primaryRgb: string;
+  secondary: string;
+  secondaryHover: string;
+  secondaryRgb: string;
+  bgDark: string;
+  bgPanel: string;
+  bgElevated: string;
+  border: string;
+  hueRotateDeg: number;
 }
+
+export const CYBER_THEMES: Record<CyberThemeId, CyberThemePalette> = {
+  emerald: {
+    id: 'emerald',
+    name: 'Emerald Matrix',
+    shortLabel: 'MATRIX',
+    primary: '#00E599',
+    primaryHover: '#34D399',
+    primaryRgb: '0, 229, 153',
+    secondary: '#38BDF8',
+    secondaryHover: '#7DD3FC',
+    secondaryRgb: '56, 189, 248',
+    bgDark: '#05080D',
+    bgPanel: '#080D14',
+    bgElevated: '#0D1722',
+    border: '#142830',
+    hueRotateDeg: 110,
+  },
+  crimson: {
+    id: 'crimson',
+    name: 'Red Alert / DEFCON 1',
+    shortLabel: 'DEFCON 1',
+    primary: '#FF2A5F',
+    primaryHover: '#FB7185',
+    primaryRgb: '255, 42, 95',
+    secondary: '#FF7A45',
+    secondaryHover: '#FDBA74',
+    secondaryRgb: '255, 122, 69',
+    bgDark: '#090406',
+    bgPanel: '#11070B',
+    bgElevated: '#1C0B12',
+    border: '#2E131D',
+    hueRotateDeg: 320,
+  },
+  gold: {
+    id: 'gold',
+    name: 'Cyberpunk Gold',
+    shortLabel: 'VIP GOLD',
+    primary: '#F59E0B',
+    primaryHover: '#FBBF24',
+    primaryRgb: '245, 158, 11',
+    secondary: '#FDE047',
+    secondaryHover: '#FEF08A',
+    secondaryRgb: '253, 224, 71',
+    bgDark: '#090703',
+    bgPanel: '#120E06',
+    bgElevated: '#1D1609',
+    border: '#2E2310',
+    hueRotateDeg: 15,
+  },
+  cyan: {
+    id: 'cyan',
+    name: 'Ghost Ice',
+    shortLabel: 'GHOST ICE',
+    primary: '#00F0FF',
+    primaryHover: '#67E8F9',
+    primaryRgb: '0, 240, 255',
+    secondary: '#818CF8',
+    secondaryHover: '#A5B4FC',
+    secondaryRgb: '129, 140, 248',
+    bgDark: '#030811',
+    bgPanel: '#07101E',
+    bgElevated: '#0D1B30',
+    border: '#142B47',
+    hueRotateDeg: 155,
+  },
+};
+
+export function getCyberThemePalette(themeId?: CyberThemeId | string): CyberThemePalette {
+  if (themeId && themeId in CYBER_THEMES) {
+    return CYBER_THEMES[themeId as CyberThemeId];
+  }
+  return CYBER_THEMES.emerald;
+}
+
+/**
+ * Injects scoped CSS rules so every Super Admin card, button, border, glow,
+ * and badge inside `.sa-theme-scope` dynamically switches between the 4 Tactical Modes.
+ */
+export const CyberThemeStyleInjector: React.FC<{ themeId?: CyberThemeId }> = ({ themeId }) => {
+  const t = getCyberThemePalette(themeId);
+  if (t.id === 'emerald') return null;
+
+  const css = `
+    .sa-theme-scope {
+      --sa-primary: ${t.primary};
+      --sa-primary-rgb: ${t.primaryRgb};
+      --sa-secondary: ${t.secondary};
+      --sa-secondary-rgb: ${t.secondaryRgb};
+      --sa-bg-dark: ${t.bgDark};
+      --sa-bg-panel: ${t.bgPanel};
+      --sa-border: ${t.border};
+    }
+    .sa-theme-scope .text-\\[\\#00E599\\] { color: ${t.primary} !important; }
+    .sa-theme-scope .text-\\[\\#38BDF8\\] { color: ${t.secondary} !important; }
+    .sa-theme-scope .bg-\\[\\#00E599\\] { background-color: ${t.primary} !important; }
+    .sa-theme-scope .hover\\:bg-\\[\\#34D399\\]:hover { background-color: ${t.primaryHover} !important; }
+    .sa-theme-scope .hover\\:bg-\\[\\#00E599\\]:hover { background-color: ${t.primary} !important; }
+    .sa-theme-scope .bg-\\[\\#38BDF8\\] { background-color: ${t.secondary} !important; }
+    .sa-theme-scope .hover\\:bg-\\[\\#7DD3FC\\]:hover { background-color: ${t.secondaryHover} !important; }
+    .sa-theme-scope .bg-\\[\\#00E599\\]\\/10 { background-color: rgba(${t.primaryRgb}, 0.12) !important; }
+    .sa-theme-scope .bg-\\[\\#00E599\\]\\/15 { background-color: rgba(${t.primaryRgb}, 0.16) !important; }
+    .sa-theme-scope .hover\\:bg-\\[\\#00E599\\]\\/25:hover { background-color: rgba(${t.primaryRgb}, 0.26) !important; }
+    .sa-theme-scope .bg-\\[\\#38BDF8\\]\\/10 { background-color: rgba(${t.secondaryRgb}, 0.12) !important; }
+    .sa-theme-scope .bg-\\[\\#38BDF8\\]\\/15 { background-color: rgba(${t.secondaryRgb}, 0.16) !important; }
+    .sa-theme-scope .hover\\:bg-\\[\\#38BDF8\\]\\/25:hover { background-color: rgba(${t.secondaryRgb}, 0.26) !important; }
+    .sa-theme-scope .bg-\\[\\#05080D\\] { background-color: ${t.bgDark} !important; }
+    .sa-theme-scope .bg-\\[\\#080D14\\] { background-color: ${t.bgPanel} !important; }
+    .sa-theme-scope .bg-\\[\\#070C12\\] { background-color: ${t.bgDark} !important; }
+    .sa-theme-scope .bg-\\[\\#080F17\\] { background-color: ${t.bgPanel} !important; }
+    .sa-theme-scope .hover\\:bg-\\[\\#0D1722\\]:hover,
+    .sa-theme-scope .hover\\:bg-\\[\\#0D1A26\\]:hover { background-color: ${t.bgElevated} !important; }
+    .sa-theme-scope .border-\\[\\#142830\\] { border-color: ${t.border} !important; }
+    .sa-theme-scope .divide-\\[\\#142830\\] > :not([hidden]) ~ :not([hidden]) { border-color: ${t.border} !important; }
+    .sa-theme-scope .border-\\[\\#00E599\\] { border-color: ${t.primary} !important; }
+    .sa-theme-scope .border-\\[\\#00E599\\]\\/30,
+    .sa-theme-scope .border-\\[\\#00E599\\]\\/40,
+    .sa-theme-scope .border-\\[\\#00E599\\]\\/50,
+    .sa-theme-scope .border-\\[\\#00E599\\]\\/60 { border-color: rgba(${t.primaryRgb}, 0.45) !important; }
+    .sa-theme-scope .border-\\[\\#38BDF8\\]\\/30,
+    .sa-theme-scope .border-\\[\\#38BDF8\\]\\/40,
+    .sa-theme-scope .border-\\[\\#38BDF8\\]\\/50 { border-color: rgba(${t.secondaryRgb}, 0.45) !important; }
+    .sa-theme-scope .focus\\:border-\\[\\#00E599\\]:focus { border-color: ${t.primary} !important; }
+    .sa-theme-scope .focus\\:border-\\[\\#38BDF8\\]:focus { border-color: ${t.secondary} !important; }
+  `;
+
+  return <style>{css}</style>;
+};
+
+export const CyberThemeSelector: React.FC<{
+  activeTheme: CyberThemeId;
+  onSelectTheme: (theme: CyberThemeId) => void;
+}> = ({ activeTheme, onSelectTheme }) => {
+  const modes: CyberThemeId[] = ['emerald', 'crimson', 'gold', 'cyan'];
+
+  return (
+    <div
+      className="inline-flex items-center gap-1 p-1 rounded-md bg-[#05080D] border border-[#142830]"
+      title="Switch Tactical Cyber Theme"
+    >
+      {modes.map((mId) => {
+        const p = CYBER_THEMES[mId];
+        const isActive = activeTheme === mId;
+        return (
+          <button
+            key={mId}
+            type="button"
+            onClick={() => onSelectTheme(mId)}
+            title={p.name}
+            className={`px-2 py-1 rounded text-[10px] font-bold tracking-wider transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
+              isActive
+                ? 'text-slate-100 bg-white/10 shadow-xs'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+            style={{
+              border: isActive ? `1px solid ${p.primary}` : '1px solid transparent',
+            }}
+          >
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{
+                backgroundColor: p.primary,
+                boxShadow: isActive ? `0 0 8px ${p.primary}` : 'none',
+              }}
+            />
+            <span className="hidden sm:inline">{p.shortLabel}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+};
+
+// ── ADMIN SECURITY CONFIG & REAL HARDWARE WEBAUTHN CREDENTIALS ──
 
 export interface AdminSecurityConfig {
   biometricGateEnabled: boolean;
   fingerprintEnrolled: boolean;
   fingerprintHash?: string;
   fingerprintEnrolledAt?: string;
-  /** @fingerprintjs/fingerprintjs Hardware Device Visitor ID */
-  fingerprintVisitorId?: string;
-  /** Cryptographic Device Vault Seal bound during Ultrasonic Fingerprint Enrollment */
-  fingerprintVaultSeal?: string;
-  /** Invisible 2D Touch-Spot on the Ultrasonic Pad (0..1 normalized coordinates) */
-  fingerprintTouchSpot?: FingerprintTouchSpot;
-  /** Optional 128-D ResNet-34 Deep Neural Embedding captured during Ultrasonic Fingerprint Enrollment */
-  fingerprintDescriptor?: number[];
-  /** Multi-frame ResNet-34 reference bank */
-  fingerprintSamples?: number[][];
+  /** Base64URL-encoded WebAuthn Hardware Credential ID from Phone/Device Platform Fingerprint Sensor */
+  webauthnCredentialId?: string;
   faceEnrolled: boolean;
   faceHash?: string;
   faceEnrolledAt?: string;
@@ -42,6 +223,7 @@ export interface AdminSecurityConfig {
   faceSamples?: number[][];
   voiceGreetingEnabled: boolean;
   emergencyPasscode: string;
+  cyberTheme?: CyberThemeId;
   updatedAt?: string;
 }
 
@@ -49,76 +231,37 @@ export const DEFAULT_ADMIN_SECURITY_CONFIG: AdminSecurityConfig = {
   biometricGateEnabled: true,
   fingerprintEnrolled: false,
   fingerprintHash: '',
-  fingerprintVisitorId: '',
-  fingerprintVaultSeal: '',
-  fingerprintTouchSpot: { x: 0.5, y: 0.5 },
-  fingerprintDescriptor: [],
-  fingerprintSamples: [],
+  webauthnCredentialId: '',
   faceEnrolled: false,
   faceHash: '',
   faceDescriptor: [],
   faceSamples: [],
   voiceGreetingEnabled: true,
   emergencyPasscode: '0101',
+  cyberTheme: 'emerald',
 };
 
 const LOCAL_STORAGE_SEC_KEY = 'hisaabflow_admin_biometric_config_v2';
-const LOCAL_FP_VAULT_SEAL_KEY = 'hf_superadmin_fp_vault_seal_v3';
+
+export function isHardwareWebAuthnHash(hash?: string): boolean {
+  return Boolean(hash && hash.startsWith('WEBAUTHN_HW_'));
+}
 
 export function isResNet34Hash(hash?: string): boolean {
-  return Boolean(hash && (hash.startsWith('RESNET34_') || hash.startsWith('FPJS_ULTRA_')));
+  return Boolean(hash && hash.startsWith('RESNET34_'));
 }
 
 export function hasEnrolledBiometrics(cfg: AdminSecurityConfig): boolean {
   const fpValid =
     cfg.fingerprintEnrolled &&
-    Boolean(cfg.fingerprintHash || cfg.fingerprintVisitorId || cfg.fingerprintVaultSeal);
+    isHardwareWebAuthnHash(cfg.fingerprintHash) &&
+    Boolean(cfg.webauthnCredentialId);
   const faceValid =
     cfg.faceEnrolled &&
     isResNet34Hash(cfg.faceHash) &&
     Array.isArray(cfg.faceDescriptor) &&
     cfg.faceDescriptor.length === 128;
   return Boolean(fpValid || faceValid);
-}
-
-export function getOrGenerateLocalDeviceSeal(): string {
-  try {
-    let seal = localStorage.getItem(LOCAL_FP_VAULT_SEAL_KEY);
-    if (!seal) {
-      const rand = Array.from({ length: 16 })
-        .map(() => Math.floor(Math.random() * 16).toString(16).toUpperCase())
-        .join('');
-      seal = `SEAL_256_${rand}`;
-      localStorage.setItem(LOCAL_FP_VAULT_SEAL_KEY, seal);
-    }
-    return seal;
-  } catch {
-    return 'SEAL_256_DEFAULT_ROOT';
-  }
-}
-
-// ── @fingerprintjs/fingerprintjs HARDWARE CRYPTOGRAPHIC DEVICE FINGERPRINT ENGINE ──
-
-let cachedFpVisitorId: string | null = null;
-let fpPromise: Promise<string> | null = null;
-
-export async function getHardwareFingerprintVisitorId(): Promise<string> {
-  if (cachedFpVisitorId) return cachedFpVisitorId;
-  if (fpPromise) return fpPromise;
-
-  fpPromise = (async () => {
-    try {
-      const fp = await FingerprintJS.load();
-      const result = await fp.get();
-      cachedFpVisitorId = result.visitorId || getOrGenerateLocalDeviceSeal();
-      return cachedFpVisitorId;
-    } catch {
-      cachedFpVisitorId = getOrGenerateLocalDeviceSeal();
-      return cachedFpVisitorId;
-    }
-  })();
-
-  return fpPromise;
 }
 
 export function loadLocalAdminSecurityConfig(): AdminSecurityConfig {
@@ -128,7 +271,8 @@ export function loadLocalAdminSecurityConfig(): AdminSecurityConfig {
     const parsed = JSON.parse(raw);
     const fpValid =
       Boolean(parsed.fingerprintEnrolled) &&
-      Boolean(parsed.fingerprintHash || parsed.fingerprintVisitorId || parsed.fingerprintVaultSeal);
+      isHardwareWebAuthnHash(parsed.fingerprintHash) &&
+      Boolean(parsed.webauthnCredentialId);
     const faceIsResNet =
       Boolean(parsed.faceEnrolled) &&
       isResNet34Hash(parsed.faceHash) &&
@@ -140,6 +284,9 @@ export function loadLocalAdminSecurityConfig(): AdminSecurityConfig {
       ...parsed,
       fingerprintEnrolled: fpValid,
       faceEnrolled: faceIsResNet,
+      cyberTheme: parsed.cyberTheme && CYBER_THEMES[parsed.cyberTheme as CyberThemeId]
+        ? parsed.cyberTheme
+        : 'emerald',
     };
   } catch {
     return DEFAULT_ADMIN_SECURITY_CONFIG;
@@ -151,25 +298,208 @@ export function saveLocalAdminSecurityConfig(cfg: AdminSecurityConfig) {
     const cleanPayload: AdminSecurityConfig = {
       biometricGateEnabled: cfg.biometricGateEnabled,
       fingerprintEnrolled: cfg.fingerprintEnrolled,
-      fingerprintHash: cfg.fingerprintHash,
+      fingerprintHash: cfg.fingerprintHash || '',
       fingerprintEnrolledAt: cfg.fingerprintEnrolledAt,
-      fingerprintVisitorId: cfg.fingerprintVisitorId,
-      fingerprintVaultSeal: cfg.fingerprintVaultSeal,
-      fingerprintTouchSpot: cfg.fingerprintTouchSpot || { x: 0.5, y: 0.5 },
-      fingerprintDescriptor: cfg.fingerprintDescriptor || [],
-      fingerprintSamples: cfg.fingerprintSamples || [],
+      webauthnCredentialId: cfg.webauthnCredentialId || '',
       faceEnrolled: cfg.faceEnrolled,
-      faceHash: cfg.faceHash,
+      faceHash: cfg.faceHash || '',
       faceEnrolledAt: cfg.faceEnrolledAt,
       faceDescriptor: cfg.faceDescriptor || [],
       faceSamples: cfg.faceSamples || [],
       voiceGreetingEnabled: cfg.voiceGreetingEnabled,
       emergencyPasscode: cfg.emergencyPasscode,
+      cyberTheme: cfg.cyberTheme || 'emerald',
       updatedAt: cfg.updatedAt,
     };
     localStorage.setItem(LOCAL_STORAGE_SEC_KEY, JSON.stringify(cleanPayload));
   } catch {
     // ignore storage quota errors
+  }
+}
+
+// ── REAL MOBILE/DEVICE HARDWARE FINGERPRINT SENSOR (WEBAUTHN PLATFORM AUTHENTICATOR) ──
+
+function uint8ArrayToBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.byteLength; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlToUint8Array(base64Url: string): Uint8Array {
+  const padded = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+  const padLen = (4 - (padded.length % 4)) % 4;
+  const base64 = padded + '='.repeat(padLen);
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function generateRandomChallenge(byteLength = 32): Uint8Array {
+  const arr = new Uint8Array(byteLength);
+  if (window.crypto && window.crypto.getRandomValues) {
+    window.crypto.getRandomValues(arr);
+  } else {
+    for (let i = 0; i < byteLength; i++) {
+      arr[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  return arr;
+}
+
+/**
+ * Triggers the Mobile Phone's or Laptop's physical Hardware Fingerprint Sensor
+ * (Android Biometric Prompt / TouchID / Windows Hello) to register a hardware passkey.
+ */
+export async function enrollDeviceHardwareFingerprint(): Promise<{
+  success: boolean;
+  credentialId?: string;
+  hash?: string;
+  errorMsg?: string;
+}> {
+  try {
+    if (
+      typeof window === 'undefined' ||
+      !window.PublicKeyCredential ||
+      !navigator.credentials ||
+      !navigator.credentials.create
+    ) {
+      return {
+        success: false,
+        errorMsg: 'HARDWARE_SENSOR_UNSUPPORTED_ON_THIS_BROWSER',
+      };
+    }
+
+    const challenge = generateRandomChallenge(32);
+    const userId = new TextEncoder().encode('hisaabflow_superadmin_master_root');
+
+    const credential = (await navigator.credentials.create({
+      publicKey: {
+        challenge: challenge.buffer as ArrayBuffer,
+        rp: {
+          name: 'HisaabFlow Super Admin Vault',
+          id: window.location.hostname,
+        },
+        user: {
+          id: userId.buffer as ArrayBuffer,
+          name: 'threadsandtailsshop@gmail.com',
+          displayName: 'Master Super Admin',
+        },
+        pubKeyCredParams: [
+          { type: 'public-key', alg: -7 }, // ES256
+          { type: 'public-key', alg: -257 }, // RS256
+        ],
+        authenticatorSelection: {
+          authenticatorAttachment: 'platform',
+          userVerification: 'required',
+          residentKey: 'preferred',
+        },
+        timeout: 60000,
+        attestation: 'none',
+      },
+    })) as PublicKeyCredential | null;
+
+    if (!credential || !credential.rawId) {
+      return {
+        success: false,
+        errorMsg: 'HARDWARE_FINGERPRINT_NOT_CAPTURED',
+      };
+    }
+
+    const credentialId = uint8ArrayToBase64Url(new Uint8Array(credential.rawId));
+    const shortId = credentialId.replace(/[^A-Za-z0-9]/g, '').slice(0, 10).toUpperCase();
+    const hash = `WEBAUTHN_HW_${shortId}`;
+
+    return {
+      success: true,
+      credentialId,
+      hash,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      errorMsg: err?.name === 'NotAllowedError'
+        ? 'HARDWARE_FINGERPRINT_REJECTED_OR_CANCELLED'
+        : 'HARDWARE_FINGERPRINT_SENSOR_ERROR',
+    };
+  }
+}
+
+/**
+ * Triggers the Mobile Phone's physical Hardware Fingerprint Sensor to verify
+ * that the finger touching the hardware sensor is the enrolled phone owner.
+ * If a brother or cousin touches the hardware sensor, the OS hardware rejects it!
+ */
+export async function verifyDeviceHardwareFingerprint(
+  enrolledCredentialId?: string
+): Promise<{
+  verified: boolean;
+  errorMsg?: string;
+}> {
+  try {
+    if (!enrolledCredentialId) {
+      return {
+        verified: false,
+        errorMsg: 'NO_HARDWARE_FINGERPRINT_ENROLLED',
+      };
+    }
+
+    if (
+      typeof window === 'undefined' ||
+      !window.PublicKeyCredential ||
+      !navigator.credentials ||
+      !navigator.credentials.get
+    ) {
+      return {
+        verified: false,
+        errorMsg: 'HARDWARE_SENSOR_UNAVAILABLE',
+      };
+    }
+
+    const challenge = generateRandomChallenge(32);
+    const rawIdBytes = base64UrlToUint8Array(enrolledCredentialId);
+
+    const assertion = (await navigator.credentials.get({
+      publicKey: {
+        challenge: challenge.buffer as ArrayBuffer,
+        rpId: window.location.hostname,
+        allowCredentials: [
+          {
+            type: 'public-key',
+            id: rawIdBytes.buffer as ArrayBuffer,
+            transports: ['internal', 'hybrid'],
+          },
+        ],
+        userVerification: 'required',
+        timeout: 60000,
+      },
+    })) as PublicKeyCredential | null;
+
+    if (!assertion || !assertion.rawId) {
+      return {
+        verified: false,
+        errorMsg: 'HARDWARE_FINGERPRINT_MISMATCH',
+      };
+    }
+
+    const returnedId = uint8ArrayToBase64Url(new Uint8Array(assertion.rawId));
+    if (returnedId !== enrolledCredentialId) {
+      return {
+        verified: false,
+        errorMsg: 'CREDENTIAL_ID_MISMATCH',
+      };
+    }
+
+    return { verified: true };
+  } catch {
+    return {
+      verified: false,
+      errorMsg: 'HARDWARE_FINGERPRINT_DENIED',
+    };
   }
 }
 
@@ -189,10 +519,6 @@ export function stopHackerNotificationSound() {
   }
 }
 
-/**
- * Plays the user's attached Hacker Notification Sound MP3 cleanly ONCE without
- * ever overlapping, echoing, or repeating on top of itself.
- */
 export function playHackerNotificationSound(volume = 0.85, playbackRate = 1.0) {
   try {
     const now = Date.now();
@@ -286,115 +612,109 @@ const FEMALE_VOICE_KEYWORDS = [
   'linda',
   'catherine',
   'heera',
-  'kalpana',
-  'allison',
-  'ava',
-  'nicky',
-  'JOANNA',
-  'salli',
-  'kimberly',
-  'kendra',
-  'ivy',
   'aria',
   'jenny',
   'sonia',
   'libby',
   'natasha',
   'clara',
-  'molly',
-  'sfg',
-  'tpf',
-  'iob',
-  'tpc',
+  'nicky',
+  'allison',
+  'ava',
+  'Nicky',
+  'siri female',
+  'en-us-x-sfg',
+  'en-us-x-iob',
+  'en-us-x-tpf',
+  'en-gb-x-gba',
+  'en-gb-x-rjs#female',
+  'en-in-x-end',
 ];
 
 const CONFIRMED_MALE_VOICE_KEYWORDS = [
-  'google uk english male',
+  'male',
+  'man',
   'daniel',
   'alex',
   'david',
   'mark',
+  'fred',
+  'oliver',
+  'ARTHUR',
+  'arthur',
+  'aaron',
+  'gordon',
+  'rishi',
+  'thomas',
+  'james',
+  'ryan',
   'guy',
   'christopher',
   'eric',
-  'ryan',
   'steffan',
-  'aaron',
-  'arthur',
-  'fred',
-  'gordon',
-  'martin',
-  'james',
-  'richard',
-  'george',
-  'oliver',
-  'thomas',
-  'rishi',
-  'matthew',
-  'joey',
-  'justin',
+  'roger',
   'liam',
-  'conNOR',
+  'conor',
   'prabhat',
   'en-us-x-iom',
   'en-us-x-tpd',
   'en-us-x-iol',
-  'en-gb-x-rjs',
   'en-gb-x-gbd',
-  'en-au-x-agd',
-  'en-in-x-end',
+  'en-gb-x-rjs',
+  'en-in-x-ene',
+  'en-au-x-aud',
 ];
 
-function isExplicitlyFemaleVoice(nameLower: string): boolean {
-  return FEMALE_VOICE_KEYWORDS.some((kw) => nameLower.includes(kw.toLowerCase()));
+function isKnownFemaleVoice(v: SpeechSynthesisVoice): boolean {
+  const descriptor = `${v.name} ${v.voiceURI}`.toLowerCase();
+  if (descriptor.includes('google us english') && !descriptor.includes('male')) {
+    return true;
+  }
+  return FEMALE_VOICE_KEYWORDS.some((kw) => descriptor.includes(kw.toLowerCase()));
 }
 
-function selectConfirmedMaleVoice(
-  voices: SpeechSynthesisVoice[]
-): { voice: SpeechSynthesisVoice | undefined; isConfirmedMale: boolean } {
-  const englishVoices = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith('en'));
-  const pool = englishVoices.length > 0 ? englishVoices : voices;
-
-  // 1. Check explicit confirmed male keywords first (excluding any with 'female')
-  for (const kw of CONFIRMED_MALE_VOICE_KEYWORDS) {
-    const kwLower = kw.toLowerCase();
-    const match = pool.find((v) => {
-      const n = `${v.name} ${v.voiceURI}`.toLowerCase();
-      return n.includes(kwLower) && !isExplicitlyFemaleVoice(n);
-    });
-    if (match) {
-      return { voice: match, isConfirmedMale: true };
-    }
-  }
-
-  // 2. Check any voice with whole-word 'male' (and not 'female')
-  const genericMale = pool.find((v) => {
-    const n = `${v.name} ${v.voiceURI}`.toLowerCase();
-    return /\bmale\b/.test(n) && !n.includes('female');
-  });
-  if (genericMale) {
-    return { voice: genericMale, isConfirmedMale: true };
-  }
-
-  // 3. On Android/iOS, en-GB (British English) default system voice is often Daniel (Male)
-  const ukVoice = pool.find((v) => {
-    const n = `${v.name} ${v.voiceURI}`.toLowerCase();
-    return v.lang.toLowerCase().includes('gb') && !isExplicitlyFemaleVoice(n);
-  });
-  if (ukVoice) {
-    return { voice: ukVoice, isConfirmedMale: false };
-  }
-
-  // 4. Fallback to any non-female English voice
-  const nonFemale = pool.find((v) => !isExplicitlyFemaleVoice(`${v.name} ${v.voiceURI}`.toLowerCase()));
-  return { voice: nonFemale || pool[0], isConfirmedMale: false };
+function isConfirmedMaleVoice(v: SpeechSynthesisVoice): boolean {
+  const descriptor = `${v.name} ${v.voiceURI}`.toLowerCase();
+  if (isKnownFemaleVoice(v)) return false;
+  return CONFIRMED_MALE_VOICE_KEYWORDS.some((kw) => descriptor.includes(kw.toLowerCase()));
 }
 
-/**
- * Plays a subtle deep baritone cyber-vocoder sub-bass resonance (98 Hz male fundamental)
- * alongside TTS so even on mobile speakers it projects a deep masculine robotic presence.
- */
-function playMaleVocoderBassPulse(durationMs = 1200) {
+function selectConfirmedMaleVoice(voices: SpeechSynthesisVoice[]): {
+  voice: SpeechSynthesisVoice | null;
+  isGuaranteedMale: boolean;
+} {
+  if (!voices || voices.length === 0) {
+    return { voice: null, isGuaranteedMale: false };
+  }
+
+  const enMale = voices.find(
+    (v) => v.lang.toLowerCase().startsWith('en') && isConfirmedMaleVoice(v)
+  );
+  if (enMale) {
+    return { voice: enMale, isGuaranteedMale: true };
+  }
+
+  const anyMale = voices.find((v) => isConfirmedMaleVoice(v));
+  if (anyMale) {
+    return { voice: anyMale, isGuaranteedMale: true };
+  }
+
+  const nonFemaleEn = voices.find(
+    (v) => v.lang.toLowerCase().startsWith('en') && !isKnownFemaleVoice(v)
+  );
+  if (nonFemaleEn) {
+    return { voice: nonFemaleEn, isGuaranteedMale: false };
+  }
+
+  const nonFemaleAny = voices.find((v) => !isKnownFemaleVoice(v));
+  if (nonFemaleAny) {
+    return { voice: nonFemaleAny, isGuaranteedMale: false };
+  }
+
+  return { voice: voices[0], isGuaranteedMale: false };
+}
+
+function playMaleVocoderBassPulse(durationMs = 1400) {
   try {
     const AudioCtx =
       window.AudioContext ||
@@ -409,29 +729,33 @@ function playMaleVocoderBassPulse(durationMs = 1200) {
       ctx.resume().catch(() => {});
     }
 
-    const durSec = Math.min(2.2, Math.max(0.4, durationMs / 1000));
+    const durSec = Math.min(2.4, Math.max(0.4, durationMs / 1000));
     const osc = ctx.createOscillator();
+    const subOsc = ctx.createOscillator();
     const filter = ctx.createBiquadFilter();
     const gain = ctx.createGain();
 
-    // 98 Hz is the deep male baritone vocal fundamental frequency
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(98, ctx.currentTime);
-    osc.frequency.linearRampToValueAtTime(86, ctx.currentTime + durSec);
+    subOsc.type = 'triangle';
+    subOsc.frequency.setValueAtTime(65, ctx.currentTime);
 
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(240, ctx.currentTime);
 
     gain.gain.setValueAtTime(0.001, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.025, ctx.currentTime + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.028, ctx.currentTime + 0.05);
     gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + durSec);
 
     osc.connect(filter);
+    subOsc.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
 
     osc.start(ctx.currentTime);
+    subOsc.start(ctx.currentTime);
     osc.stop(ctx.currentTime + durSec + 0.02);
+    subOsc.stop(ctx.currentTime + durSec + 0.02);
   } catch {
     // ignore audio restrictions
   }
@@ -443,88 +767,64 @@ export function speakHackerVoice(
   onStart?: () => void,
   onEnd?: () => void
 ) {
-  const win = window as unknown as { __hfAppBootComplete?: boolean };
-  if (win.__hfAppBootComplete === false) {
-    onEnd?.();
-    return;
-  }
-
-  if (!enabled) {
+  if (!enabled || typeof window === 'undefined' || !('speechSynthesis' in window)) {
     onEnd?.();
     return;
   }
 
   try {
-    if (!('speechSynthesis' in window)) {
-      onStart?.();
-      setTimeout(() => onEnd?.(), 2000);
-      return;
-    }
+    window.speechSynthesis.cancel();
 
-    const executeSpeakWithVoices = (voicesList: SpeechSynthesisVoice[]) => {
-      try {
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(text);
-        const { voice: selectedVoice, isConfirmedMale } = selectConfirmedMaleVoice(voicesList);
+    const triggerWithLoadedVoices = (voicesList: SpeechSynthesisVoice[]) => {
+      const utterance = new SpeechSynthesisUtterance(text);
+      const { voice, isGuaranteedMale } = selectConfirmedMaleVoice(voicesList);
 
-        if (selectedVoice) {
-          utterance.voice = selectedVoice;
-          utterance.lang = selectedVoice.lang || 'en-GB';
-        } else {
-          utterance.lang = 'en-GB';
-        }
-
-        // On mobile phones (Android / iOS), if the system only provides a default unisex/female voice,
-        // shifting pitch down to 0.32 drops the vocal formants by an octave into a deep masculine Man Voice!
-        // If a confirmed male voice is selected, pitch 0.52 gives a deep commanding male baritone.
-        utterance.pitch = isConfirmedMale ? 0.52 : 0.32;
-        utterance.rate = isConfirmedMale ? 0.92 : 0.86;
-        utterance.volume = 1;
-
-        utterance.onstart = () => {
-          playMaleVocoderBassPulse(Math.max(900, text.length * 55));
-          onStart?.();
-        };
-        utterance.onend = () => onEnd?.();
-        utterance.onerror = () => onEnd?.();
-
-        onStart?.();
-        window.speechSynthesis.speak(utterance);
-      } catch {
-        onStart?.();
-        setTimeout(() => onEnd?.(), 2000);
+      if (voice) {
+        utterance.voice = voice;
       }
+
+      utterance.pitch = isGuaranteedMale ? 0.52 : 0.32;
+      utterance.rate = isGuaranteedMale ? 0.92 : 0.88;
+      utterance.volume = 1;
+
+      utterance.onstart = () => {
+        playMaleVocoderBassPulse(Math.max(900, text.length * 55));
+        onStart?.();
+      };
+      utterance.onend = () => onEnd?.();
+      utterance.onerror = () => onEnd?.();
+
+      window.speechSynthesis.speak(utterance);
     };
 
     const existingVoices = window.speechSynthesis.getVoices();
     if (existingVoices && existingVoices.length > 0) {
-      executeSpeakWithVoices(existingVoices);
+      triggerWithLoadedVoices(existingVoices);
     } else {
-      // Mobile browsers (Android Chrome / iOS Safari) load voices asynchronously
       let handled = false;
       const handleVoicesChanged = () => {
         if (handled) return;
         handled = true;
         window.speechSynthesis.removeEventListener('voiceschanged', handleVoicesChanged);
-        executeSpeakWithVoices(window.speechSynthesis.getVoices() || []);
+        triggerWithLoadedVoices(window.speechSynthesis.getVoices());
       };
       window.speechSynthesis.addEventListener('voiceschanged', handleVoicesChanged);
       setTimeout(() => {
         if (!handled) {
           handled = true;
           window.speechSynthesis.removeEventListener('voiceschanged', handleVoicesChanged);
-          executeSpeakWithVoices(window.speechSynthesis.getVoices() || []);
+          triggerWithLoadedVoices(window.speechSynthesis.getVoices());
         }
       }, 280);
     }
   } catch {
-    onStart?.();
-    setTimeout(() => onEnd?.(), 2000);
+    onEnd?.();
   }
 }
 
-// ── REAL PRE-TRAINED DEEP LEARNING NEURAL NETWORK ENGINE (@vladmandic/face-api ResNet-34 + 68 Landmarks) ──
+// ── REAL PRE-TRAINED DEEP LEARNING NEURAL NETWORK ENGINE (@vladmandic/face-api ResNet-34 + 68-Point Landmarks) ──
 
+const FACE_API_MODELS_PATH = '/models/face-api';
 let neuralModelsLoaded = false;
 let neuralModelsLoadingPromise: Promise<boolean> | null = null;
 
@@ -533,139 +833,100 @@ export async function ensureNeuralFaceModelsLoaded(): Promise<boolean> {
   if (neuralModelsLoadingPromise) return neuralModelsLoadingPromise;
 
   neuralModelsLoadingPromise = (async () => {
-    const LOCAL_MODEL_URL = '/models/face-api';
-    const CDN_MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model';
-
     try {
       await Promise.all([
-        faceapi.nets.tinyFaceDetector.loadFromUri(LOCAL_MODEL_URL),
-        faceapi.nets.faceLandmark68TinyNet.loadFromUri(LOCAL_MODEL_URL),
-        faceapi.nets.faceRecognitionNet.loadFromUri(LOCAL_MODEL_URL),
+        faceapi.nets.tinyFaceDetector.loadFromUri(FACE_API_MODELS_PATH),
+        faceapi.nets.faceLandmark68TinyNet.loadFromUri(FACE_API_MODELS_PATH),
+        faceapi.nets.faceRecognitionNet.loadFromUri(FACE_API_MODELS_PATH),
       ]);
       neuralModelsLoaded = true;
       return true;
-    } catch {
-      try {
-        await Promise.all([
-          faceapi.nets.tinyFaceDetector.loadFromUri(CDN_MODEL_URL),
-          faceapi.nets.faceLandmark68TinyNet.loadFromUri(CDN_MODEL_URL),
-          faceapi.nets.faceRecognitionNet.loadFromUri(CDN_MODEL_URL),
-        ]);
-        neuralModelsLoaded = true;
-        return true;
-      } catch {
-        neuralModelsLoadingPromise = null;
-        return false;
-      }
+    } catch (err) {
+      console.error('Failed to load ResNet-34 neural face models:', err);
+      neuralModelsLoadingPromise = null;
+      return false;
     }
   })();
 
   return neuralModelsLoadingPromise;
 }
 
-export interface NeuralLandmarkPoint {
-  x: number;
-  y: number;
-}
-
-export interface DeepNeuralFaceAnalysis {
+export interface LiveNeuralFaceAnalysis {
   faceDetected: boolean;
   ocularLock: boolean;
-  reasonIfMissing?: string;
   descriptor: number[];
-  faceCenterNormX: number;
-  faceCenterNormY: number;
-  landmarks: NeuralLandmarkPoint[];
+  landmarks68: { x: number; y: number }[];
+  faceCenter: { x: number; y: number };
+  boxScore: number;
 }
 
 export async function analyzeVideoWithDeepNeuralNet(
   video: HTMLVideoElement
-): Promise<DeepNeuralFaceAnalysis> {
-  const vw = video.videoWidth || 0;
-  const vh = video.videoHeight || 0;
-  if (vw < 48 || vh < 48 || video.readyState < 2) {
-    return {
-      faceDetected: false,
-      ocularLock: false,
-      reasonIfMissing: 'INITIALIZING_OPTICAL_CAMERA...',
-      descriptor: [],
-      faceCenterNormX: 0.5,
-      faceCenterNormY: 0.5,
-      landmarks: [],
-    };
+): Promise<LiveNeuralFaceAnalysis> {
+  const empty: LiveNeuralFaceAnalysis = {
+    faceDetected: false,
+    ocularLock: false,
+    descriptor: [],
+    landmarks68: [],
+    faceCenter: { x: 0.5, y: 0.5 },
+    boxScore: 0,
+  };
+
+  if (!video || video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
+    return empty;
   }
 
-  const ready = await ensureNeuralFaceModelsLoaded();
-  if (!ready) {
-    return {
-      faceDetected: false,
-      ocularLock: false,
-      reasonIfMissing: 'LOADING_RESNET34_NEURAL_WEIGHTS...',
-      descriptor: [],
-      faceCenterNormX: 0.5,
-      faceCenterNormY: 0.5,
-      landmarks: [],
-    };
-  }
+  const loaded = await ensureNeuralFaceModelsLoaded();
+  if (!loaded) return empty;
 
   try {
     const detection = await faceapi
       .detectSingleFace(
         video,
-        new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.38 })
+        new faceapi.TinyFaceDetectorOptions({
+          inputSize: 224,
+          scoreThreshold: 0.45,
+        })
       )
       .withFaceLandmarks(true)
       .withFaceDescriptor();
 
-    if (!detection || !detection.descriptor || detection.descriptor.length !== 128) {
-      return {
-        faceDetected: false,
-        ocularLock: false,
-        reasonIfMissing: 'LOOK_DIRECTLY_AT_CAMERA_FOR_RESNET34_LOCK',
-        descriptor: [],
-        faceCenterNormX: 0.5,
-        faceCenterNormY: 0.5,
-        landmarks: [],
-      };
+    if (!detection) {
+      return empty;
     }
 
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
     const box = detection.detection.box;
-    const faceCenterNormX = Math.min(0.85, Math.max(0.15, (box.x + box.width / 2) / vw));
-    const faceCenterNormY = Math.min(0.85, Math.max(0.15, (box.y + box.height / 2) / vh));
+    const centerX = 1 - (box.x + box.width / 2) / vw;
+    const centerY = (box.y + box.height / 2) / vh;
 
-    const positions = detection.landmarks.positions || [];
-    const landmarks: NeuralLandmarkPoint[] = positions.map((pt) => ({
+    const rawPts = detection.landmarks.positions;
+    const normalizedLandmarks = rawPts.map((pt) => ({
       x: 1 - pt.x / vw,
       y: pt.y / vh,
     }));
 
-    const descriptor = Array.from(detection.descriptor).map((v) => Number(v.toFixed(6)));
+    const leftEye = detection.landmarks.getLeftEye();
+    const rightEye = detection.landmarks.getRightEye();
+    const nose = detection.landmarks.getNose();
+    const hasOcularTriangle = leftEye.length >= 4 && rightEye.length >= 4 && nose.length >= 4;
 
     return {
       faceDetected: true,
-      ocularLock: true,
-      descriptor,
-      faceCenterNormX,
-      faceCenterNormY,
-      landmarks,
+      ocularLock: hasOcularTriangle,
+      descriptor: Array.from(detection.descriptor),
+      landmarks68: normalizedLandmarks,
+      faceCenter: { x: centerX, y: centerY },
+      boxScore: detection.detection.score,
     };
   } catch {
-    return {
-      faceDetected: false,
-      ocularLock: false,
-      reasonIfMissing: 'ALIGN_FACE_WITH_NEURAL_SENSOR',
-      descriptor: [],
-      faceCenterNormX: 0.5,
-      faceCenterNormY: 0.5,
-      landmarks: [],
-    };
+    return empty;
   }
 }
 
 export function computeResNet34EuclideanDistance(a: number[], b: number[]): number {
-  if (!a || !b || a.length !== 128 || b.length !== 128) {
-    return 1.5;
-  }
+  if (!a || !b || a.length !== 128 || b.length !== 128) return 1.5;
   let sumSq = 0;
   for (let i = 0; i < 128; i++) {
     const diff = a[i] - b[i];
@@ -675,68 +936,74 @@ export function computeResNet34EuclideanDistance(a: number[], b: number[]): numb
 }
 
 export function evaluateBestResNet34Distance(
-  config: AdminSecurityConfig,
-  candidateDescriptor: number[]
-): { minDistance: number; similarityPct: number } {
-  if (!candidateDescriptor || candidateDescriptor.length !== 128) {
-    return { minDistance: 1.5, similarityPct: 0 };
-  }
+  enrolledConfig: AdminSecurityConfig,
+  liveDescriptor: number[]
+): { minDistance: number; avgDistance: number } {
+  const candidates: number[][] = [];
 
-  const referencePool: number[][] = [];
-  if (config.faceDescriptor?.length === 128 && isResNet34Hash(config.faceHash)) {
-    referencePool.push(config.faceDescriptor);
-  }
-  if (Array.isArray(config.faceSamples) && isResNet34Hash(config.faceHash)) {
-    for (const s of config.faceSamples) {
-      if (Array.isArray(s) && s.length === 128) referencePool.push(s);
+  if (Array.isArray(enrolledConfig.faceSamples)) {
+    for (const s of enrolledConfig.faceSamples) {
+      if (Array.isArray(s) && s.length === 128) {
+        candidates.push(s);
+      }
     }
   }
-  if (config.fingerprintDescriptor?.length === 128 && isResNet34Hash(config.fingerprintHash)) {
-    referencePool.push(config.fingerprintDescriptor);
-  }
-  if (Array.isArray(config.fingerprintSamples) && isResNet34Hash(config.fingerprintHash)) {
-    for (const s of config.fingerprintSamples) {
-      if (Array.isArray(s) && s.length === 128) referencePool.push(s);
-    }
+  if (
+    Array.isArray(enrolledConfig.faceDescriptor) &&
+    enrolledConfig.faceDescriptor.length === 128
+  ) {
+    candidates.push(enrolledConfig.faceDescriptor);
   }
 
-  if (referencePool.length === 0) {
-    return { minDistance: 1.5, similarityPct: 0 };
+  if (candidates.length === 0 || liveDescriptor.length !== 128) {
+    return { minDistance: 1.5, avgDistance: 1.5 };
   }
 
-  let minDistance = 1.5;
-  for (const ref of referencePool) {
-    const dist = computeResNet34EuclideanDistance(ref, candidateDescriptor);
-    if (dist < minDistance) {
-      minDistance = dist;
-    }
-  }
+  const distances = candidates.map((ref) => computeResNet34EuclideanDistance(ref, liveDescriptor));
+  const minDistance = Math.min(...distances);
+  const avgDistance = distances.reduce((acc, v) => acc + v, 0) / distances.length;
 
-  const similarityPct = Math.max(
-    0,
-    Math.min(99.8, Number(((1 - Math.pow(minDistance / 0.85, 1.35)) * 100).toFixed(1)))
-  );
-
-  return { minDistance, similarityPct };
+  return { minDistance, avgDistance };
 }
 
-function averageResNetDescriptors(samples: number[][]): number[] {
+export function verifyResNet34DistanceReadings(
+  distanceReadings: number[]
+): { passed: boolean; bestDistance: number; similarityPct: number } {
+  if (distanceReadings.length === 0) {
+    return { passed: false, bestDistance: 1.5, similarityPct: 0 };
+  }
+
+  const sorted = [...distanceReadings].sort((a, b) => a - b);
+  const bestDistance = sorted[0];
+  const topCount = Math.min(3, sorted.length);
+  const topAvgDistance =
+    sorted.slice(0, topCount).reduce((acc, d) => acc + d, 0) / topCount;
+
+  const passed = bestDistance <= 0.43 && topAvgDistance <= 0.46;
+  const similarityPct = Math.max(
+    0,
+    Math.min(99.9, Number(((1 - bestDistance * 0.72) * 100).toFixed(1)))
+  );
+
+  return { passed, bestDistance, similarityPct };
+}
+
+export function averageResNetDescriptors(samples: number[][]): number[] {
   if (samples.length === 0) return [];
   const len = samples[0].length;
   const avg = new Array(len).fill(0);
   for (const s of samples) {
     for (let i = 0; i < len; i++) {
-      avg[i] += s[i];
+      avg[i] += s[i] / samples.length;
     }
   }
-  for (let i = 0; i < len; i++) {
-    avg[i] = Number((avg[i] / samples.length).toFixed(6));
-  }
-  return avg;
+  let norm = 0;
+  for (let i = 0; i < len; i++) norm += avg[i] * avg[i];
+  norm = Math.sqrt(norm) || 1;
+  return avg.map((v) => Number((v / norm).toFixed(6)));
 }
 
-function pickKeySamples(samples: number[][]): number[][] {
-  if (samples.length === 0) return [];
+export function pickKeySamples(samples: number[][]): number[][] {
   if (samples.length <= 5) return samples;
   const indices = [
     0,
@@ -759,35 +1026,53 @@ export interface BiometricVerdictState {
 
 interface BiometricVerdictOverlayProps {
   verdict: BiometricVerdictState | null;
+  themeId?: CyberThemeId;
   onDismiss: () => void;
 }
 
 export const BiometricVerdictOverlay: React.FC<BiometricVerdictOverlayProps> = ({
   verdict,
+  themeId,
   onDismiss,
 }) => {
   if (!verdict) return null;
   const isGranted = verdict.status === 'granted';
+  const theme = getCyberThemePalette(themeId);
 
   return (
-    <div className="fixed inset-0 z-[100] bg-[#05080D] flex flex-col items-center justify-center p-6 font-mono select-none">
-      <div className="flex flex-col items-center justify-center text-center space-y-8 sm:space-y-10 max-w-lg w-full">
+    <div
+      className="fixed inset-0 z-[100] flex flex-col items-center justify-center p-6 font-mono select-none"
+      style={{ backgroundColor: theme.bgDark }}
+    >
+      <div className="flex flex-col items-center justify-center text-center space-y-6 sm:space-y-8 max-w-lg w-full">
         <h1
           className={`text-3xl sm:text-7xl font-black tracking-[0.2em] sm:tracking-[0.25em] uppercase leading-tight ${
-            isGranted
-              ? 'text-[#00E599] drop-shadow-[0_0_35px_rgba(0,229,153,0.75)]'
-              : 'text-rose-500 drop-shadow-[0_0_35px_rgba(244,63,94,0.75)] animate-pulse'
+            isGranted ? '' : 'text-rose-500 drop-shadow-[0_0_35px_rgba(244,63,94,0.75)] animate-pulse'
           }`}
+          style={
+            isGranted
+              ? {
+                  color: theme.primary,
+                  filter: `drop-shadow(0 0 35px rgba(${theme.primaryRgb}, 0.75))`,
+                }
+              : undefined
+          }
         >
           {isGranted ? 'ACCESS GRANTED' : 'ACCESS DENIED'}
         </h1>
+
+        {verdict.detail && (
+          <p className="text-xs sm:text-sm font-bold tracking-widest uppercase text-slate-400">
+            {verdict.detail}
+          </p>
+        )}
 
         <button
           type="button"
           onClick={onDismiss}
           className={`w-full sm:w-auto px-8 py-4 sm:py-3.5 rounded-lg text-xs sm:text-sm font-black tracking-[0.22em] uppercase border-2 transition-all cursor-pointer ${
             isGranted
-              ? 'bg-[#00E599]/15 hover:bg-[#00E599] text-[#00E599] hover:text-[#05080D] border-[#00E599] shadow-[0_0_30px_rgba(0,229,153,0.35)]'
+              ? 'bg-[#00E599]/15 hover:bg-[#00E599] text-[#00E599] hover:text-[#05080D] border-[#00E599]'
               : 'bg-rose-500/15 hover:bg-rose-500 text-rose-400 hover:text-[#05080D] border-rose-500 shadow-[0_0_30px_rgba(244,63,94,0.35)]'
           }`}
         >
@@ -798,10 +1083,11 @@ export const BiometricVerdictOverlay: React.FC<BiometricVerdictOverlayProps> = (
   );
 };
 
-// ── 2. 3D HOLOGRAPHIC 0/1 BINARY HUMAN FACE CANVAS ──
+// ── 2. 3D HOLOGRAPHIC 0/1 BINARY HUMAN FACE CANVAS (DYNAMICALLY THEMED) ──
 
 interface BinaryFaceAICanvasProps {
   isSpeaking: boolean;
+  themeId?: CyberThemeId;
   onClickFace?: () => void;
 }
 
@@ -817,6 +1103,7 @@ interface BinaryFacePoint {
 
 export const BinaryFaceAICanvas: React.FC<BinaryFaceAICanvasProps> = ({
   isSpeaking,
+  themeId = 'emerald',
   onClickFace,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -879,24 +1166,18 @@ export const BinaryFaceAICanvas: React.FC<BinaryFaceAICanvasProps> = ({
           bright = true;
         }
 
-        if (v >= 0.78 || Math.abs(normU) > 0.86) {
+        if (v >= 0.78) {
           region = 'jaw';
-          if (Math.abs(normU) > 0.88 || v > 1.05) {
-            bright = true;
-          }
         }
 
-        const hash = Math.abs(Math.sin(u * 127.1 + v * 311.7) * 43758.5453);
-        const bit: '0' | '1' = hash - Math.floor(hash) > 0.48 ? '1' : '0';
-        const size = bright ? 11.5 : 9.5;
-
+        const hash = Math.abs(Math.round(u * 1000 + v * 2000));
         pts.push({
           x: u,
           y: v,
           z,
-          bit,
+          bit: hash % 2 === 0 ? '1' : '0',
           region,
-          size,
+          size: bright ? 12.5 : 10,
           bright,
         });
       }
@@ -907,15 +1188,14 @@ export const BinaryFaceAICanvas: React.FC<BinaryFaceAICanvasProps> = ({
   if (rainColsRef.current.length === 0) {
     const cols = [];
     for (let i = 0; i < 28; i++) {
-      const xRatio = 0.08 + (i / 27) * 0.84;
       const bits: string[] = [];
-      for (let b = 0; b < 14; b++) {
-        bits.push((i + b) % 2 === 0 ? '0' : '1');
+      for (let j = 0; j < 20; j++) {
+        bits.push((i + j) % 2 === 0 ? '1' : '0');
       }
       cols.push({
-        xRatio,
-        y: (i * 37) % 260,
-        speed: 0.55 + (i % 5) * 0.22,
+        xRatio: (i + 0.5) / 28,
+        y: (i * 29) % 220,
+        speed: 0.45 + (i % 5) * 0.16,
         bits,
         alpha: i > 7 && i < 20 ? 0.32 : 0.16,
         size: i % 3 === 0 ? 13 : 10,
@@ -930,6 +1210,7 @@ export const BinaryFaceAICanvas: React.FC<BinaryFaceAICanvasProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const palette = getCyberThemePalette(themeId);
     let animId: number;
     let tick = 0;
 
@@ -956,8 +1237,8 @@ export const BinaryFaceAICanvas: React.FC<BinaryFaceAICanvasProps> = ({
       const scale = Math.min(w, h) * 0.36;
 
       const aura = ctx.createRadialGradient(cx, cy, scale * 0.15, cx, cy, scale * 1.45);
-      aura.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
-      aura.addColorStop(0.45, 'rgba(0, 229, 153, 0.12)');
+      aura.addColorStop(0, `rgba(${palette.secondaryRgb}, 0.24)`);
+      aura.addColorStop(0.45, `rgba(${palette.primaryRgb}, 0.12)`);
       aura.addColorStop(1, 'rgba(5, 8, 13, 0)');
       ctx.fillStyle = aura;
       ctx.beginPath();
@@ -985,8 +1266,8 @@ export const BinaryFaceAICanvas: React.FC<BinaryFaceAICanvasProps> = ({
                 const fade = Math.max(0.05, (1.35 - distFromCenter) * col.alpha);
                 ctx.fillStyle =
                   (idx + bIdx) % 3 === 0
-                    ? `rgba(0, 229, 153, ${fade.toFixed(2)})`
-                    : `rgba(56, 189, 248, ${fade.toFixed(2)})`;
+                    ? `rgba(${palette.primaryRgb}, ${fade.toFixed(2)})`
+                    : `rgba(${palette.secondaryRgb}, ${fade.toFixed(2)})`;
                 ctx.fillText(b, xPos, yPos);
               }
             }
@@ -1041,25 +1322,25 @@ export const BinaryFaceAICanvas: React.FC<BinaryFaceAICanvasProps> = ({
         )}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
 
         if (p.region === 'eye_visor' && p.bright) {
-          ctx.fillStyle = `rgba(224, 242, 254, ${Math.min(1, depthAlpha * 1.15).toFixed(2)})`;
-          ctx.shadowColor = '#38BDF8';
+          ctx.fillStyle = `rgba(240, 249, 255, ${Math.min(1, depthAlpha * 1.15).toFixed(2)})`;
+          ctx.shadowColor = palette.secondary;
           ctx.shadowBlur = 10;
         } else if (p.region === 'mouth' && isSpeaking) {
-          ctx.fillStyle = `rgba(0, 229, 153, ${Math.min(1, depthAlpha * 1.2).toFixed(2)})`;
-          ctx.shadowColor = '#00E599';
+          ctx.fillStyle = `rgba(${palette.primaryRgb}, ${Math.min(1, depthAlpha * 1.2).toFixed(2)})`;
+          ctx.shadowColor = palette.primary;
           ctx.shadowBlur = 8;
         } else if (isNearScan) {
-          ctx.fillStyle = '#00E599';
-          ctx.shadowColor = '#00E599';
+          ctx.fillStyle = palette.primary;
+          ctx.shadowColor = palette.primary;
           ctx.shadowBlur = 8;
         } else if (p.bright) {
-          ctx.fillStyle = `rgba(56, 189, 248, ${depthAlpha.toFixed(2)})`;
+          ctx.fillStyle = `rgba(${palette.secondaryRgb}, ${depthAlpha.toFixed(2)})`;
           ctx.shadowBlur = 0;
         } else {
           ctx.fillStyle =
             i % 3 === 0
-              ? `rgba(0, 229, 153, ${(depthAlpha * 0.78).toFixed(2)})`
-              : `rgba(56, 189, 248, ${(depthAlpha * 0.75).toFixed(2)})`;
+              ? `rgba(${palette.primaryRgb}, ${(depthAlpha * 0.78).toFixed(2)})`
+              : `rgba(${palette.secondaryRgb}, ${(depthAlpha * 0.75).toFixed(2)})`;
           ctx.shadowBlur = 0;
         }
 
@@ -1072,7 +1353,7 @@ export const BinaryFaceAICanvas: React.FC<BinaryFaceAICanvasProps> = ({
 
     animId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(animId);
-  }, [isSpeaking]);
+  }, [isSpeaking, themeId]);
 
   return (
     <div
@@ -1085,15 +1366,11 @@ export const BinaryFaceAICanvas: React.FC<BinaryFaceAICanvasProps> = ({
   );
 };
 
-// ── 3. @fingerprintjs/fingerprintjs ULTRASONIC FINGERPRINT & RESNET-34 DEEP NEURAL FACE SCANNER MODAL ──
+// ── 3. REAL MOBILE HARDWARE FINGERPRINT (WEBAUTHN) + HACKER SCAN ANIMATION & RESNET-34 DEEP NEURAL FACE SCANNER MODAL ──
 
 export interface BiometricEnrollmentPayload {
   hash: string;
-  fingerprintVisitorId?: string;
-  fingerprintVaultSeal?: string;
-  fingerprintTouchSpot?: FingerprintTouchSpot;
-  fingerprintDescriptor?: number[];
-  fingerprintSamples?: number[][];
+  webauthnCredentialId?: string;
   faceDescriptor?: number[];
   faceSamples?: number[][];
 }
@@ -1104,6 +1381,7 @@ interface HackerBiometricScannerModalProps {
   operation: 'enroll' | 'verify';
   config: AdminSecurityConfig;
   voiceEnabled: boolean;
+  themeId?: CyberThemeId;
   onClose: () => void;
   onEnrollSuccess: (payload: BiometricEnrollmentPayload) => void;
   onVerifyResult: (verdict: BiometricVerdictState) => void;
@@ -1148,41 +1426,16 @@ const NEURAL_FACE_NODES: { x: number; y: number; z: number; isEye?: boolean }[] 
 const NEURAL_FACE_EDGES: [number, number][] = [
   [0, 1], [0, 2], [1, 3], [2, 4], [0, 7], [1, 5], [1, 6], [2, 8], [2, 9],
   [5, 6], [6, 7], [7, 8], [8, 9], [3, 5], [4, 9],
-  [5, 10], [5, 11], [6, 11], [6, 12], [7, 12], [7, 13], [8, 13], [8, 14], [9, 14], [9, 15],
-  [10, 11], [11, 12], [13, 14], [14, 15],
-  [7, 16], [12, 16], [13, 16], [16, 17], [16, 18], [16, 19], [17, 18], [17, 19],
-  [3, 20], [10, 20], [10, 21], [11, 21], [12, 21], [18, 21],
-  [4, 23], [15, 23], [15, 22], [14, 22], [13, 22], [19, 22],
-  [20, 21], [22, 23], [18, 24], [17, 25], [19, 26], [21, 24], [22, 26],
+  [5, 10], [6, 11], [7, 16], [8, 14], [9, 15],
+  [10, 11], [11, 12], [12, 16], [16, 13], [13, 14], [14, 15],
+  [10, 20], [11, 21], [12, 18], [13, 19], [14, 22], [15, 23],
+  [16, 17], [17, 18], [17, 19], [18, 21], [19, 22],
+  [20, 21], [22, 23], [20, 28], [23, 32],
+  [18, 24], [17, 25], [19, 26], [21, 24], [22, 26],
   [24, 25], [25, 26], [24, 27], [26, 27], [25, 27],
-  [20, 28], [21, 28], [24, 28], [24, 29], [27, 29], [27, 30], [27, 31], [26, 31], [26, 32], [22, 32], [23, 32],
   [28, 29], [29, 30], [30, 31], [31, 32],
+  [24, 29], [27, 30], [26, 31],
 ];
-
-const RESNET34_STRICT_MAX_DISTANCE = 0.455;
-
-function verifyResNet34DistanceReadings(distances: number[]): {
-  passed: boolean;
-  medianDist: number;
-  similarityPct: number;
-} {
-  if (distances.length === 0) {
-    return { passed: false, medianDist: 1.5, similarityPct: 0 };
-  }
-  const sorted = [...distances].sort((a, b) => a - b);
-  const bestHalf = sorted.slice(0, Math.max(1, Math.ceil(sorted.length / 2)));
-  const avgBestDist = bestHalf.reduce((a, b) => a + b, 0) / bestHalf.length;
-  const passingCount = distances.filter((d) => d <= RESNET34_STRICT_MAX_DISTANCE + 0.015).length;
-  const consistencyRatio = passingCount / distances.length;
-
-  const passed = avgBestDist <= RESNET34_STRICT_MAX_DISTANCE && consistencyRatio >= 0.6;
-  const similarityPct = Math.max(
-    0,
-    Math.min(99.8, Number(((1 - Math.pow(avgBestDist / 0.85, 1.35)) * 100).toFixed(1)))
-  );
-
-  return { passed, medianDist: avgBestDist, similarityPct };
-}
 
 export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalProps> = ({
   isOpen,
@@ -1190,161 +1443,244 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
   operation,
   config,
   voiceEnabled,
+  themeId = 'emerald',
   onClose,
   onEnrollSuccess,
   onVerifyResult,
 }) => {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const padViewportRef = useRef<HTMLDivElement | null>(null);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-
+  const palette = getCyberThemePalette(themeId);
   const [progress, setProgress] = useState<number>(0);
-  const [statusText, setStatusText] = useState<string>('INITIALIZING_BIOMETRIC_CORE...');
+  const [statusText, setStatusText] = useState<string>('INITIALIZING_NEURAL_CORE...');
   const [cameraActive, setCameraActive] = useState<boolean>(false);
   const [liveFaceDetected, setLiveFaceDetected] = useState<boolean>(false);
   const [liveOcularLock, setLiveOcularLock] = useState<boolean>(false);
-  const faceCentroidRef = useRef<{ x: number; y: number }>({ x: 0.5, y: 0.5 });
-  const liveLandmarksRef = useRef<NeuralLandmarkPoint[]>([]);
+  const [isHardwarePromptActive, setIsHardwarePromptActive] = useState<boolean>(false);
+  const [scanToneState, setScanToneState] = useState<'idle' | 'scanning_pass' | 'scanning_fail'>('idle');
 
-  // Seamless @fingerprintjs/fingerprintjs Ultrasonic Fingerprint Pad state
-  const [isHoldingSensor, setIsHoldingSensor] = useState<boolean>(false);
-  const isHoldingRef = useRef<boolean>(false);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const holdProgressRef = useRef<number>(0);
-  const activeTouchSpotRef = useRef<FingerprintTouchSpot>({
-    x: config.fingerprintTouchSpot?.x ?? 0.5,
-    y: config.fingerprintTouchSpot?.y ?? 0.5,
-  });
-  const fpCapturedSamplesRef = useRef<number[][]>([]);
-  const fpDistanceReadingsRef = useRef<number[]>([]);
-  const fpVisitorIdRef = useRef<string>('');
+  const faceCentroidRef = useRef<{ x: number; y: number }>({ x: 0.5, y: 0.5 });
+  const liveLandmarksRef = useRef<{ x: number; y: number }[]>([]);
+  const scanTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const hardwareTriggeredRef = useRef<boolean>(false);
+
+  const stopCameraStream = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    setCameraActive(false);
+  };
+
+  const clearScanTimer = () => {
+    if (scanTimerRef.current) {
+      clearInterval(scanTimerRef.current);
+      scanTimerRef.current = null;
+    }
+  };
+
+  /**
+   * Plays the visual Hacker Ultrasonic Laser Scan animation (0% -> 100%)
+   * AFTER the Mobile Hardware Fingerprint Sensor returns a pass or fail result.
+   * ("When I put fingerprint direct appear the popup where it is scanning the fingerprint
+   * like hacker type then show ACCESS GRANTED or ACCESS DENIED - the scanning is for only looking good")
+   */
+  const playHackerUltrasonicScanAnimation = (
+    didHardwarePass: boolean,
+    onComplete: () => void
+  ) => {
+    clearScanTimer();
+    holdProgressRef.current = 0;
+    setProgress(0);
+    setScanToneState(didHardwarePass ? 'scanning_pass' : 'scanning_fail');
+    setStatusText(
+      didHardwarePass
+        ? 'HARDWARE_SENSOR_MATCH :: DECODING_BIOMETRIC_HASH...'
+        : 'HARDWARE_SENSOR_MISMATCH :: ANALYZING_SIGNATURE...'
+    );
+
+    scanTimerRef.current = setInterval(() => {
+      const step = didHardwarePass ? 12 : 16;
+      const next = Math.min(100, holdProgressRef.current + step);
+      holdProgressRef.current = next;
+      setProgress(next);
+
+      const freq = didHardwarePass
+        ? 860 + Math.round((next / 100) * 760)
+        : 340 - Math.round((next / 100) * 130);
+      playBiometricTone(freq, 0.045, didHardwarePass ? 'triangle' : 'sawtooth', 0.065);
+
+      if (next >= 100) {
+        clearScanTimer();
+        setTimeout(() => {
+          onComplete();
+        }, 120);
+      }
+    }, 75);
+  };
+
+  /**
+   * Invokes the Phone/Device Physical Hardware Fingerprint Sensor (WebAuthn Platform Authenticator)
+   * and immediately drives the Hacker Ultrasonic Scan Animation to ACCESS GRANTED or ACCESS DENIED.
+   */
+  const triggerMobileHardwareFingerprintFlow = async () => {
+    if (isHardwarePromptActive) return;
+    setIsHardwarePromptActive(true);
+    holdProgressRef.current = 0;
+    setProgress(0);
+    setScanToneState('idle');
+
+    if (operation === 'enroll') {
+      setStatusText('TOUCH_YOUR_PHONE_HARDWARE_FINGERPRINT_SENSOR...');
+      playBiometricTone(980, 0.06, 'sine', 0.07);
+
+      const res = await enrollDeviceHardwareFingerprint();
+      setIsHardwarePromptActive(false);
+
+      if (res.success && res.credentialId && res.hash) {
+        playHackerUltrasonicScanAnimation(true, () => {
+          playAccessGrantedSound();
+          speakHackerVoice('Hardware fingerprint encrypted in backend.', voiceEnabled);
+          onEnrollSuccess({
+            hash: res.hash!,
+            webauthnCredentialId: res.credentialId!,
+          });
+        });
+      } else {
+        setScanToneState('scanning_fail');
+        playAccessDeniedSound();
+        setStatusText(
+          res.errorMsg || 'HARDWARE_SENSOR_CANCELLED :: TAP_SCANNER_TO_RETRY'
+        );
+      }
+    } else {
+      // VERIFY MODE: Strictly requires real hardware fingerprint match against enrolled webauthnCredentialId!
+      if (!config.fingerprintEnrolled || !config.webauthnCredentialId) {
+        setIsHardwarePromptActive(false);
+        playHackerUltrasonicScanAnimation(false, () => {
+          onVerifyResult({
+            status: 'denied',
+            method: 'fingerprint',
+            detail: 'NO_HARDWARE_FINGERPRINT_ENROLLED_IN_SETTINGS',
+          });
+        });
+        return;
+      }
+
+      setStatusText('TOUCH_YOUR_PHONE_HARDWARE_FINGERPRINT_SENSOR...');
+      playBiometricTone(980, 0.06, 'sine', 0.07);
+
+      const res = await verifyDeviceHardwareFingerprint(config.webauthnCredentialId);
+      setIsHardwarePromptActive(false);
+
+      if (res.verified) {
+        playHackerUltrasonicScanAnimation(true, () => {
+          onVerifyResult({
+            status: 'granted',
+            method: 'fingerprint',
+            detail: 'HARDWARE_FINGERPRINT_VERIFIED',
+            similarityPct: 99.9,
+          });
+        });
+      } else {
+        playHackerUltrasonicScanAnimation(false, () => {
+          onVerifyResult({
+            status: 'denied',
+            method: 'fingerprint',
+            detail: res.errorMsg || 'HARDWARE_FINGERPRINT_REJECTED',
+            similarityPct: 0,
+          });
+        });
+      }
+    }
+  };
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      stopCameraStream();
+      clearScanTimer();
+      setProgress(0);
+      holdProgressRef.current = 0;
+      setLiveFaceDetected(false);
+      setLiveOcularLock(false);
+      setIsHardwarePromptActive(false);
+      setScanToneState('idle');
+      hardwareTriggeredRef.current = false;
+      liveLandmarksRef.current = [];
+      return;
+    }
 
-    stopHackerNotificationSound();
+    let cancelled = false;
     setProgress(0);
     holdProgressRef.current = 0;
-    isHoldingRef.current = false;
-    setIsHoldingSensor(false);
-    fpCapturedSamplesRef.current = [];
-    fpDistanceReadingsRef.current = [];
-    liveLandmarksRef.current = [];
-    setLiveFaceDetected(false);
-    setLiveOcularLock(false);
-    activeTouchSpotRef.current = {
-      x: config.fingerprintTouchSpot?.x ?? 0.5,
-      y: config.fingerprintTouchSpot?.y ?? 0.5,
-    };
-
-    // Load @fingerprintjs/fingerprintjs visitorId and ResNet-34 weights in parallel
-    getHardwareFingerprintVisitorId().then((vid) => {
-      fpVisitorIdRef.current = vid;
-    });
-    ensureNeuralFaceModelsLoaded().catch(() => {});
-
-    if (operation === 'verify') {
-      if (biometricType === 'fingerprint' && !config.fingerprintEnrolled) {
-        onVerifyResult({
-          status: 'denied',
-          method: 'fingerprint',
-        });
-        return;
-      }
-      if (
-        biometricType === 'face' &&
-        (!config.faceEnrolled || !config.faceDescriptor || config.faceDescriptor.length !== 128)
-      ) {
-        onVerifyResult({
-          status: 'denied',
-          method: 'face',
-        });
-        return;
-      }
-    }
-
-    let stream: MediaStream | null = null;
-    let cancelled = false;
 
     if (biometricType === 'fingerprint') {
-      setStatusText(
-        operation === 'enroll'
-          ? 'PRESS_&_HOLD_FINGER_ON_PAD_UNTIL_100%'
-          : 'PLACE_&_HOLD_FINGER_ON_ULTRASONIC_SCANNER'
-      );
-      speakHackerVoice(
-        operation === 'enroll'
-          ? 'Press and hold your finger on the ultrasonic scanner.'
-          : 'Place and hold your finger on the scanner to verify.',
-        voiceEnabled
-      );
-    } else {
-      setStatusText('INITIALIZING_RESNET34_DEEP_NEURAL_SCANNER...');
+      // Fingerprint mode uses the phone's physical hardware fingerprint sensor (no camera required!)
+      stopCameraStream();
+      if (!hardwareTriggeredRef.current) {
+        hardwareTriggeredRef.current = true;
+        triggerMobileHardwareFingerprintFlow();
+      }
+      return () => {
+        cancelled = true;
+        clearScanTimer();
+      };
     }
 
-    navigator.mediaDevices
-      ?.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
-      })
-      .then(async (mediaStream) => {
+    // Face mode: Initialize ResNet-34 Deep Neural Network + Front Camera
+    const initFaceCameraAndModels = async () => {
+      setStatusText('LOADING_RESNET34_DEEP_NEURAL_NETWORK...');
+      await ensureNeuralFaceModelsLoaded();
+      if (cancelled) return;
+
+      setStatusText('INITIALIZING_BIOMETRIC_OPTICS...');
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: 'user',
+            width: { ideal: 640 },
+            height: { ideal: 480 },
+          },
+          audio: false,
+        });
         if (cancelled) {
-          mediaStream.getTracks().forEach((t) => t.stop());
+          stream.getTracks().forEach((t) => t.stop());
           return;
         }
-        stream = mediaStream;
+        streamRef.current = stream;
         if (videoRef.current) {
-          videoRef.current.srcObject = mediaStream;
+          videoRef.current.srcObject = stream;
           await videoRef.current.play().catch(() => {});
         }
-        await ensureNeuralFaceModelsLoaded();
-        if (cancelled) return;
         setCameraActive(true);
-
-        if (biometricType === 'face') {
-          setStatusText('RESNET34_READY :: ALIGN_FACE_IN_HUD_RING...');
-          speakHackerVoice(
-            operation === 'enroll'
-              ? 'Look into the guide ring to encrypt your ResNet deep neural face vector.'
-              : 'Scanning neural facial landmarks.',
-            voiceEnabled
-          );
+        setStatusText('CENTER_YOUR_FACE_INSIDE_HACKER_GUIDE_RING...');
+      } catch {
+        if (!cancelled) {
+          setCameraActive(false);
+          setStatusText('CAMERA_ACCESS_BLOCKED_ENABLE_PERMISSIONS');
         }
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setCameraActive(false);
-        if (biometricType === 'face') {
-          setStatusText('CAMERA_SENSOR_REQUIRED_FOR_FACE_ID');
-          if (operation === 'verify') {
-            setTimeout(() => {
-              if (!cancelled) {
-                onVerifyResult({
-                  status: 'denied',
-                  method: 'face',
-                });
-              }
-            }, 1200);
-          }
-        }
-      });
+      }
+    };
 
+    initFaceCameraAndModels();
     return () => {
       cancelled = true;
-      if (stream) {
-        stream.getTracks().forEach((t) => t.stop());
-      }
+      stopCameraStream();
+      clearScanTimer();
     };
   }, [isOpen, biometricType, operation]);
 
-  // 1. Face Mode: Real @vladmandic/face-api ResNet-34 + 68-Point Landmark Verification Loop (UNCHANGED & PERFECT)
+  // Face Recognition Mode: Real ResNet-34 Deep Neural Network + 68-Point Landmark Detection
   useEffect(() => {
     if (!isOpen || biometricType !== 'face' || !cameraActive) return;
 
-    let cancelled = false;
-    let isBusy = false;
     const capturedSamples: number[][] = [];
     const distanceReadings: number[] = [];
     let currentPct = 0;
-    let missingFaceTicks = 0;
+    let isBusy = false;
+    let cancelled = false;
 
     const interval = setInterval(async () => {
       if (cancelled || isBusy || !videoRef.current) return;
@@ -1356,46 +1692,31 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
 
         setLiveFaceDetected(analysis.faceDetected);
         setLiveOcularLock(analysis.ocularLock);
-        faceCentroidRef.current = {
-          x: analysis.faceCenterNormX,
-          y: analysis.faceCenterNormY,
-        };
-        liveLandmarksRef.current = analysis.landmarks;
+        faceCentroidRef.current = analysis.faceCenter;
+        liveLandmarksRef.current = analysis.landmarks68;
 
-        if (!analysis.faceDetected || analysis.descriptor.length !== 128) {
-          missingFaceTicks++;
-          setStatusText(analysis.reasonIfMissing || 'ALIGN_FACE_IN_HUD_RING');
-
-          if (operation === 'verify' && missingFaceTicks >= 26) {
-            clearInterval(interval);
-            onVerifyResult({
-              status: 'denied',
-              method: 'face',
-            });
-          }
+        if (!analysis.faceDetected || !analysis.ocularLock || analysis.descriptor.length !== 128) {
+          setStatusText('POSITION_YOUR_EYES_AND_FACE_IN_GUIDE_RING...');
+          playBiometricTone(310, 0.035, 'sawtooth', 0.03);
           return;
         }
 
-        missingFaceTicks = 0;
-        currentPct = Math.min(100, Math.round(currentPct + 12.5));
-        setProgress(currentPct);
-        capturedSamples.push(analysis.descriptor);
-
-        const freq = 940 + Math.round((currentPct / 100) * 680);
-        playBiometricTone(freq, 0.04, 'sine', 0.055);
-
         if (operation === 'verify') {
-          const { minDistance, similarityPct } = evaluateBestResNet34Distance(
-            config,
-            analysis.descriptor
-          );
+          const { minDistance } = evaluateBestResNet34Distance(config, analysis.descriptor);
           distanceReadings.push(minDistance);
-          setStatusText(
-            `RESNET34_68PT_LOCK :: MATCH ${similarityPct.toFixed(0)}% (L2=${minDistance.toFixed(2)})`
-          );
-        } else {
-          setStatusText('RESNET34_68PT_LOCK :: ENCRYPTING_128D_NEURAL_TENSOR...');
         }
+
+        capturedSamples.push(analysis.descriptor);
+        currentPct = Math.min(100, currentPct + 20);
+        setProgress(currentPct);
+
+        const freq = 760 + Math.round((currentPct / 100) * 680);
+        playBiometricTone(freq, 0.045, 'sine', 0.055);
+        setStatusText(
+          operation === 'enroll'
+            ? `RESNET34_68PT_ENCODING (${currentPct}%)...`
+            : `RESNET34_NEURAL_MATCHING (${currentPct}%)...`
+        );
 
         if (currentPct >= 100) {
           clearInterval(interval);
@@ -1448,197 +1769,7 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
     };
   }, [isOpen, biometricType, cameraActive, operation, config]);
 
-  // 2. Fingerprint Mode: Seamless @fingerprintjs/fingerprintjs Ultrasonic Scanner + Non-Blocking Background Neural Guard
-  //    - Progress bar NEVER freezes if the phone is tilted or camera doesn't see a face while holding thumb on screen!
-  //    - Background neural sampler runs asynchronously while holding so if an intruder/cousin IS visible in front of the
-  //      camera, they are caught and rejected, while the owner unlocks 100% seamlessly every time!
-  useEffect(() => {
-    if (!isOpen || biometricType !== 'fingerprint' || !cameraActive) return;
-
-    let cancelled = false;
-    let isBusy = false;
-
-    const bgNeuralSampler = setInterval(async () => {
-      if (cancelled || isBusy || !videoRef.current) return;
-      isBusy = true;
-      try {
-        const analysis = await analyzeVideoWithDeepNeuralNet(videoRef.current);
-        if (cancelled) return;
-        setLiveFaceDetected(analysis.faceDetected);
-        setLiveOcularLock(analysis.ocularLock);
-
-        if (isHoldingRef.current && analysis.faceDetected && analysis.descriptor.length === 128) {
-          fpCapturedSamplesRef.current.push(analysis.descriptor);
-          if (operation === 'verify') {
-            const { minDistance } = evaluateBestResNet34Distance(config, analysis.descriptor);
-            fpDistanceReadingsRef.current.push(minDistance);
-          }
-        }
-      } finally {
-        isBusy = false;
-      }
-    }, 190);
-
-    return () => {
-      cancelled = true;
-      clearInterval(bgNeuralSampler);
-    };
-  }, [isOpen, biometricType, cameraActive, operation, config]);
-
-  // Smooth, Never-Freezing Ultrasonic Fingerprint Hold Loop (0% -> 100% in ~1.15s)
-  useEffect(() => {
-    if (!isOpen || biometricType !== 'fingerprint') return;
-
-    const holdTimer = setInterval(async () => {
-      if (!isHoldingRef.current) return;
-
-      const next = Math.min(100, holdProgressRef.current + 10);
-      holdProgressRef.current = next;
-      setProgress(next);
-
-      const freq = 820 + Math.round((next / 100) * 740);
-      playBiometricTone(freq, 0.04, 'triangle', 0.06);
-
-      setStatusText(
-        operation === 'enroll'
-          ? `FPJS_ULTRASONIC_ENCRYPTING (${next}%)...`
-          : `FPJS_ULTRASONIC_VERIFYING (${next}%)...`
-      );
-
-      if (next >= 100) {
-        isHoldingRef.current = false;
-        setIsHoldingSensor(false);
-
-        const visitorId =
-          fpVisitorIdRef.current || (await getHardwareFingerprintVisitorId());
-        const localDeviceSeal = getOrGenerateLocalDeviceSeal();
-        const samples = fpCapturedSamplesRef.current;
-
-        if (operation === 'enroll') {
-          const masterFpDescriptor =
-            samples.length > 0 ? averageResNetDescriptors(samples) : config.faceDescriptor || [];
-          const keySamples =
-            samples.length > 0 ? pickKeySamples(samples) : config.faceSamples || [];
-
-          const shortVid = visitorId.slice(0, 10).toUpperCase();
-          const hash = `FPJS_ULTRA_${shortVid}`;
-
-          playAccessGrantedSound();
-          speakHackerVoice('Fingerprint signature encrypted in backend.', voiceEnabled);
-          onEnrollSuccess({
-            hash,
-            fingerprintVisitorId: visitorId,
-            fingerprintVaultSeal: localDeviceSeal,
-            fingerprintTouchSpot: {
-              x: Number(activeTouchSpotRef.current.x.toFixed(3)),
-              y: Number(activeTouchSpotRef.current.y.toFixed(3)),
-            },
-            fingerprintDescriptor: masterFpDescriptor,
-            fingerprintSamples: keySamples,
-          });
-        } else {
-          // SEAMLESS MULTI-LAYER FINGERPRINT VERIFICATION:
-          // 1. Check @fingerprintjs/fingerprintjs Hardware Visitor ID or Device Vault Seal
-          const hardwareMatches =
-            (Boolean(config.fingerprintVisitorId) &&
-              config.fingerprintVisitorId === visitorId) ||
-            (Boolean(config.fingerprintVaultSeal) &&
-              config.fingerprintVaultSeal === localDeviceSeal);
-
-          // 2. Check Touch-Spot on Ultrasonic Pad (generous thumb-friendly 0.34 radius)
-          const enrolledSpot = config.fingerprintTouchSpot || { x: 0.5, y: 0.5 };
-          const pressedSpot = activeTouchSpotRef.current;
-          const spotDistance = Math.hypot(
-            pressedSpot.x - enrolledSpot.x,
-            pressedSpot.y - enrolledSpot.y
-          );
-          const touchSpotMatches = spotDistance <= 0.34;
-
-          // 3. Check Background ResNet-34 Deep Neural Guard if a face was visible in camera
-          const distReadings = fpDistanceReadingsRef.current;
-          const hasFaceReadings = distReadings.length > 0;
-          const bestFaceDist = hasFaceReadings ? Math.min(...distReadings) : null;
-
-          // If the camera clearly sees the Super Admin's face (bestFaceDist <= 0.47), always GRANT!
-          const confirmedOwnerInCamera =
-            bestFaceDist !== null && bestFaceDist <= 0.47;
-
-          // If the camera clearly sees a cousin/intruder (bestFaceDist > 0.50 across readings), DENY!
-          const intruderDetectedInCamera =
-            bestFaceDist !== null && bestFaceDist > 0.50;
-
-          if (intruderDetectedInCamera) {
-            onVerifyResult({
-              status: 'denied',
-              method: 'fingerprint',
-              similarityPct: 42.0,
-            });
-          } else if (confirmedOwnerInCamera || (hardwareMatches && touchSpotMatches)) {
-            onVerifyResult({
-              status: 'granted',
-              method: 'fingerprint',
-              similarityPct: 98.4,
-            });
-          } else {
-            onVerifyResult({
-              status: 'denied',
-              method: 'fingerprint',
-              similarityPct: 38.0,
-            });
-          }
-        }
-      }
-    }, 115);
-
-    return () => clearInterval(holdTimer);
-  }, [isOpen, biometricType, operation, config]);
-
-  const updateTouchCoordinatesFromEvent = (clientX: number, clientY: number) => {
-    const el = padViewportRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-    const xNorm = Math.min(0.95, Math.max(0.05, (clientX - rect.left) / rect.width));
-    const yNorm = Math.min(0.95, Math.max(0.05, (clientY - rect.top) / rect.height));
-    activeTouchSpotRef.current = { x: xNorm, y: yNorm };
-  };
-
-  const handleFingerPressStart = (clientX?: number, clientY?: number) => {
-    if (biometricType !== 'fingerprint' || holdProgressRef.current >= 100) return;
-    if (typeof clientX === 'number' && typeof clientY === 'number') {
-      updateTouchCoordinatesFromEvent(clientX, clientY);
-    }
-    fpCapturedSamplesRef.current = [];
-    fpDistanceReadingsRef.current = [];
-    holdProgressRef.current = 0;
-    setProgress(0);
-    isHoldingRef.current = true;
-    setIsHoldingSensor(true);
-    setStatusText('ULTRASONIC_LASER_ACTIVE :: KEEP_HOLDING_FINGER...');
-    playBiometricTone(920, 0.055, 'sine', 0.065);
-  };
-
-  const handleFingerPressEnd = () => {
-    if (biometricType !== 'fingerprint' || !isHoldingRef.current) return;
-    isHoldingRef.current = false;
-    setIsHoldingSensor(false);
-
-    if (holdProgressRef.current < 100) {
-      if (operation === 'verify') {
-        onVerifyResult({
-          status: 'denied',
-          method: 'fingerprint',
-        });
-      } else {
-        holdProgressRef.current = 0;
-        setProgress(0);
-        setStatusText('HOLD_FINGER_ON_SCANNER_UNTIL_100%');
-        playAccessDeniedSound();
-      }
-    }
-  };
-
-  // Modern 60 FPS Quantum HUD Canvas
+  // 60 FPS Quantum HUD Canvas (Themed for all 4 Tactical Modes)
   useEffect(() => {
     if (!isOpen) return;
     const canvas = canvasRef.current;
@@ -1650,7 +1781,7 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
     let tick = 0;
 
     const render = () => {
-      tick += 0.04;
+      tick += 0.045;
       const dpr = window.devicePixelRatio || 1;
       const rect = canvas.getBoundingClientRect();
       if (
@@ -1669,9 +1800,14 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
 
       const cx = w / 2;
       const cy = h / 2;
+      const isFailScan = scanToneState === 'scanning_fail';
+      const activePrimary = isFailScan ? '#F43F5E' : palette.primary;
+      const activePrimaryRgb = isFailScan ? '244, 63, 94' : palette.primaryRgb;
+      const activeSecondary = isFailScan ? '#FB7185' : palette.secondary;
+      const activeSecondaryRgb = isFailScan ? '251, 113, 133' : palette.secondaryRgb;
 
       if (biometricType === 'fingerprint') {
-        ctx.strokeStyle = 'rgba(20, 40, 48, 0.55)';
+        ctx.strokeStyle = `rgba(${activePrimaryRgb}, 0.18)`;
         ctx.lineWidth = 1;
         for (const r of [42, 78, 110]) {
           ctx.beginPath();
@@ -1680,13 +1816,14 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
         }
 
         const activePct = holdProgressRef.current;
+        const isActivelyAnimating = isHardwarePromptActive || activePct > 0;
 
         ctx.save();
         ctx.translate(cx, cy);
-        ctx.rotate(tick * 0.55);
-        ctx.strokeStyle = isHoldingRef.current
-          ? 'rgba(0, 229, 153, 0.75)'
-          : 'rgba(56, 189, 248, 0.45)';
+        ctx.rotate(tick * 0.65);
+        ctx.strokeStyle = isActivelyAnimating
+          ? `rgba(${activePrimaryRgb}, 0.85)`
+          : `rgba(${activeSecondaryRgb}, 0.45)`;
         ctx.lineWidth = 2;
         ctx.setLineDash([20, 10, 6, 10]);
         ctx.beginPath();
@@ -1699,17 +1836,17 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
         for (let i = 0; i < numBars; i++) {
           const angle = (i / numBars) * Math.PI * 2 - Math.PI / 2;
           const isLit = (i / numBars) * 100 <= activePct;
-          const waveBoost = isHoldingRef.current
+          const waveBoost = isActivelyAnimating
             ? Math.abs(Math.sin(tick * 6 + i * 0.45)) * 12
             : Math.abs(Math.sin(tick * 2 + i * 0.3)) * 3.5;
           const innerR = 76;
           const outerR = innerR + 7 + waveBoost;
 
           ctx.strokeStyle = isLit
-            ? '#00E599'
-            : isHoldingRef.current
-            ? 'rgba(56, 189, 248, 0.6)'
-            : 'rgba(56, 189, 248, 0.25)';
+            ? activePrimary
+            : isActivelyAnimating
+            ? `rgba(${activeSecondaryRgb}, 0.65)`
+            : `rgba(${activeSecondaryRgb}, 0.25)`;
           ctx.lineWidth = 2.2;
           ctx.beginPath();
           ctx.moveTo(cx + Math.cos(angle) * innerR, cy + Math.sin(angle) * innerR);
@@ -1717,18 +1854,14 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
           ctx.stroke();
         }
 
-        if (isHoldingRef.current) {
-          const rippleX =
-            operation === 'enroll' ? activeTouchSpotRef.current.x * w : cx;
-          const rippleY =
-            operation === 'enroll' ? activeTouchSpotRef.current.y * h : cy;
+        if (isActivelyAnimating) {
           for (let wIdx = 0; wIdx < 3; wIdx++) {
             const rippleR = ((tick * 48 + wIdx * 25) % 72) + 8;
             const alpha = Math.max(0, 1 - rippleR / 76);
-            ctx.strokeStyle = `rgba(0, 229, 153, ${(alpha * 0.8).toFixed(2)})`;
+            ctx.strokeStyle = `rgba(${activePrimaryRgb}, ${(alpha * 0.8).toFixed(2)})`;
             ctx.lineWidth = 1.8;
             ctx.beginPath();
-            ctx.arc(rippleX, rippleY, rippleR, 0, Math.PI * 2);
+            ctx.arc(cx, cy, rippleR, 0, Math.PI * 2);
             ctx.stroke();
           }
         }
@@ -1736,7 +1869,7 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
         const scanLaserY =
           activePct > 0
             ? cy - 64 + (activePct / 100) * 128
-            : cy + Math.sin(tick * 2.2) * 58;
+            : cy + Math.sin(tick * 2.5) * 58;
 
         for (let r = 10; r <= 64; r += 6.5) {
           const rx = r * 0.82;
@@ -1752,8 +1885,8 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
             ctx.strokeStyle = nearLaser
               ? '#FFFFFF'
               : isScanned
-              ? '#00E599'
-              : 'rgba(56, 189, 248, 0.45)';
+              ? activePrimary
+              : `rgba(${activeSecondaryRgb}, 0.45)`;
             ctx.lineWidth = nearLaser ? 2.4 : 1.7;
             ctx.beginPath();
             ctx.ellipse(cx, cy, rx, ry, 0, startA, endA);
@@ -1761,27 +1894,10 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
           }
         }
 
-        if (operation === 'enroll') {
-          const spotX = activeTouchSpotRef.current.x * w;
-          const spotY = activeTouchSpotRef.current.y * h;
-          ctx.strokeStyle = '#00E599';
-          ctx.lineWidth = 1.8;
-          ctx.setLineDash([4, 4]);
-          ctx.beginPath();
-          ctx.arc(spotX, spotY, 26, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.setLineDash([]);
-
-          ctx.fillStyle = '#00E599';
-          ctx.beginPath();
-          ctx.arc(spotX, spotY, 4, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        ctx.strokeStyle = isHoldingRef.current ? '#00E599' : '#38BDF8';
-        ctx.lineWidth = 1.8;
-        ctx.shadowColor = isHoldingRef.current ? '#00E599' : '#38BDF8';
-        ctx.shadowBlur = 12;
+        ctx.strokeStyle = activePrimary;
+        ctx.lineWidth = 2;
+        ctx.shadowColor = activePrimary;
+        ctx.shadowBlur = 14;
         ctx.beginPath();
         ctx.moveTo(cx - 72, scanLaserY);
         ctx.lineTo(cx + 72, scanLaserY);
@@ -1803,8 +1919,8 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
         ctx.translate(cx, cy);
         ctx.rotate(-tick * 0.45);
         ctx.strokeStyle = liveFaceDetected
-          ? 'rgba(0, 229, 153, 0.85)'
-          : 'rgba(56, 189, 248, 0.5)';
+          ? `rgba(${palette.primaryRgb}, 0.85)`
+          : `rgba(${palette.secondaryRgb}, 0.5)`;
         ctx.lineWidth = 2.4;
         ctx.setLineDash([24, 10, 8, 10]);
         ctx.beginPath();
@@ -1815,13 +1931,12 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
 
         const detectedLandmarks = liveLandmarksRef.current;
         if (liveFaceDetected && detectedLandmarks.length >= 68) {
-          ctx.fillStyle = '#00E599';
           for (let i = 0; i < detectedLandmarks.length; i++) {
             const pt = detectedLandmarks[i];
             const lx = pt.x * w;
             const ly = pt.y * h;
             const isEyePt = i >= 36 && i <= 47;
-            ctx.fillStyle = isEyePt ? '#FFFFFF' : '#00E599';
+            ctx.fillStyle = isEyePt ? '#FFFFFF' : palette.primary;
             ctx.beginPath();
             ctx.arc(lx, ly, isEyePt ? 2.4 : 1.7, 0, Math.PI * 2);
             ctx.fill();
@@ -1863,10 +1978,10 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
           const nearLaser = Math.abs(midY - scanSweepY) < 18;
 
           ctx.strokeStyle = nearLaser
-            ? '#00E599'
+            ? palette.primary
             : liveFaceDetected
-            ? 'rgba(0, 229, 153, 0.45)'
-            : 'rgba(56, 189, 248, 0.35)';
+            ? `rgba(${palette.primaryRgb}, 0.45)`
+            : `rgba(${palette.secondaryRgb}, 0.35)`;
           ctx.lineWidth = nearLaser ? 1.8 : 1.0;
           ctx.beginPath();
           ctx.moveTo(pA.sx, pA.sy);
@@ -1878,16 +1993,16 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
         const rightEyeCenter = projected[14];
         [leftEyeCenter, rightEyeCenter].forEach((eyePt) => {
           if (!eyePt) return;
-          ctx.strokeStyle = liveOcularLock ? '#00E599' : '#38BDF8';
+          ctx.strokeStyle = liveOcularLock ? palette.primary : palette.secondary;
           ctx.lineWidth = 1.8;
           ctx.beginPath();
           ctx.arc(eyePt.sx, eyePt.sy, 14 + Math.sin(tick * 5) * 1.5, 0, Math.PI * 2);
           ctx.stroke();
         });
 
-        ctx.strokeStyle = liveFaceDetected ? '#00E599' : '#38BDF8';
+        ctx.strokeStyle = liveFaceDetected ? palette.primary : palette.secondary;
         ctx.lineWidth = 1.6;
-        ctx.shadowColor = liveFaceDetected ? '#00E599' : '#38BDF8';
+        ctx.shadowColor = liveFaceDetected ? palette.primary : palette.secondary;
         ctx.shadowBlur = 12;
         ctx.beginPath();
         ctx.moveTo(cx - 98, scanSweepY);
@@ -1902,7 +2017,16 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
 
     animId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(animId);
-  }, [isOpen, biometricType, operation, liveFaceDetected, liveOcularLock]);
+  }, [
+    isOpen,
+    biometricType,
+    operation,
+    liveFaceDetected,
+    liveOcularLock,
+    isHardwarePromptActive,
+    scanToneState,
+    themeId,
+  ]);
 
   if (!isOpen) return null;
 
@@ -1919,7 +2043,7 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
             )}
             <span className="text-[11px] sm:text-xs font-bold tracking-wider uppercase text-slate-100 truncate">
               {biometricType === 'fingerprint'
-                ? 'ULTRASONIC FINGERPRINT SCANNER'
+                ? 'HARDWARE FINGERPRINT SCANNER'
                 : 'RESNET-34 DEEP NEURAL FACE SCANNER'}
             </span>
           </div>
@@ -1928,7 +2052,7 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
             <span
               className={`text-[10px] font-bold tracking-wider ${
                 biometricType === 'fingerprint'
-                  ? isHoldingSensor
+                  ? isHardwarePromptActive || progress > 0
                     ? 'text-[#00E599]'
                     : 'text-[#38BDF8]'
                   : liveOcularLock
@@ -1937,9 +2061,11 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
               }`}
             >
               {biometricType === 'fingerprint'
-                ? isHoldingSensor
-                  ? '● FPJS_ACTIVE'
-                  : '● FPJS_READY'
+                ? isHardwarePromptActive
+                  ? '● HW_SENSOR_WAIT'
+                  : progress > 0
+                  ? '● LASER_SCAN'
+                  : '● HW_READY'
                 : liveOcularLock
                 ? '● RESNET34_LOCK'
                 : '○ ALIGN_OPTICS'}
@@ -1956,26 +2082,14 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
 
         {/* Quantum Biometric HUD Viewport */}
         <div
-          ref={padViewportRef}
-          onMouseDown={(e) => handleFingerPressStart(e.clientX, e.clientY)}
-          onMouseUp={handleFingerPressEnd}
-          onMouseLeave={handleFingerPressEnd}
-          onTouchStart={(e) => {
-            e.preventDefault();
-            const touch = e.touches[0];
-            if (touch) {
-              handleFingerPressStart(touch.clientX, touch.clientY);
-            } else {
-              handleFingerPressStart();
+          onClick={() => {
+            if (biometricType === 'fingerprint' && !isHardwarePromptActive && progress === 0) {
+              triggerMobileHardwareFingerprintFlow();
             }
-          }}
-          onTouchEnd={(e) => {
-            e.preventDefault();
-            handleFingerPressEnd();
           }}
           className={`relative w-full h-[240px] sm:h-[265px] rounded-lg bg-[#070C12] border overflow-hidden flex items-center justify-center touch-none ${
             biometricType === 'fingerprint'
-              ? isHoldingSensor
+              ? isHardwarePromptActive || progress > 0
                 ? 'border-[#00E599] shadow-[0_0_30px_rgba(0,229,153,0.3)] cursor-pointer'
                 : 'border-[#142830] hover:border-[#00E599]/60 cursor-pointer'
               : liveFaceDetected
@@ -1983,24 +2097,33 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
               : 'border-[#142830]'
           }`}
         >
-          <video
-            ref={videoRef}
-            muted
-            playsInline
-            style={{
-              transform: 'scaleX(-1)',
-              filter:
-                biometricType === 'face'
-                  ? 'grayscale(100%) contrast(135%) brightness(90%) sepia(100%) hue-rotate(110deg) saturate(260%)'
-                  : undefined,
-            }}
-            className={`absolute inset-0 w-full h-full object-cover pointer-events-none ${
-              biometricType === 'face' ? 'opacity-45' : 'opacity-[0.02]'
-            }`}
-          />
+          {biometricType === 'face' && (
+            <video
+              ref={videoRef}
+              muted
+              playsInline
+              style={{
+                transform: 'scaleX(-1)',
+                filter: `grayscale(100%) contrast(135%) brightness(90%) sepia(100%) hue-rotate(${palette.hueRotateDeg}deg) saturate(260%)`,
+              }}
+              className="absolute inset-0 w-full h-full object-cover pointer-events-none opacity-45"
+            />
+          )}
 
           <canvas ref={canvasRef} className="relative z-10 w-full h-full pointer-events-none" />
         </div>
+
+        {/* Hardware Sensor Re-Trigger Button (if browser needs a direct tap inside modal) */}
+        {biometricType === 'fingerprint' && !isHardwarePromptActive && progress === 0 && (
+          <button
+            type="button"
+            onClick={triggerMobileHardwareFingerprintFlow}
+            className="w-full py-2.5 px-4 rounded-lg bg-[#00E599] hover:bg-[#34D399] text-[#05080D] text-xs font-black tracking-wider uppercase flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Fingerprint className="w-4 h-4 shrink-0" />
+            <span>[ SCAN PHONE HARDWARE FINGERPRINT ]</span>
+          </button>
+        )}
 
         {/* Progress Bar */}
         <div className="space-y-1.5">
@@ -2020,7 +2143,7 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
                 <div
                   key={idx}
                   className={`rounded-[1px] transition-all duration-75 ${
-                    active ? 'bg-[#00E599] shadow-[0_0_8px_#00E599]' : 'bg-[#111E26]'
+                    active ? 'bg-[#00E599]' : 'bg-[#111E26]'
                   }`}
                 />
               );
@@ -2036,12 +2159,16 @@ export const HackerBiometricScannerModal: React.FC<HackerBiometricScannerModalPr
 
 interface SuperAdminBiometricGateProps {
   config: AdminSecurityConfig;
+  themeId?: CyberThemeId;
+  onSelectTheme?: (theme: CyberThemeId) => void;
   onUnlockSuccess: (method: 'fingerprint' | 'face' | 'passcode') => void;
   onToggleVoice: () => void;
 }
 
 export const SuperAdminBiometricGate: React.FC<SuperAdminBiometricGateProps> = ({
   config,
+  themeId = 'emerald',
+  onSelectTheme,
   onUnlockSuccess,
   onToggleVoice,
 }) => {
@@ -2060,10 +2187,8 @@ export const SuperAdminBiometricGate: React.FC<SuperAdminBiometricGateProps> = (
     );
   };
 
-  // Pre-warm ResNet-34 neural network weights + @fingerprintjs/fingerprintjs + voices ONLY after boot loader finishes
   useEffect(() => {
     ensureNeuralFaceModelsLoaded().catch(() => {});
-    getHardwareFingerprintVisitorId().catch(() => {});
     if ('speechSynthesis' in window) {
       window.speechSynthesis.getVoices();
     }
@@ -2121,10 +2246,13 @@ export const SuperAdminBiometricGate: React.FC<SuperAdminBiometricGateProps> = (
   };
 
   return (
-    <div className="min-h-[calc(100dvh-5rem)] w-full bg-[#05080D] border border-[#142830] rounded-xl p-3.5 sm:p-8 flex flex-col justify-between relative overflow-hidden font-mono select-none">
+    <div className="sa-theme-scope min-h-[calc(100dvh-5rem)] w-full bg-[#05080D] border border-[#142830] rounded-xl p-3.5 sm:p-8 flex flex-col justify-between relative overflow-hidden font-mono select-none">
+      <CyberThemeStyleInjector themeId={themeId} />
+
       {/* Full-Screen Black ACCESS GRANTED / ACCESS DENIED Verdict Screen with Manual Hacker Button */}
       <BiometricVerdictOverlay
         verdict={verdict}
+        themeId={themeId}
         onDismiss={() => {
           stopHackerNotificationSound();
           if (verdict?.status === 'granted') {
@@ -2136,31 +2264,41 @@ export const SuperAdminBiometricGate: React.FC<SuperAdminBiometricGateProps> = (
       />
 
       {/* Top Bar */}
-      <div className="flex items-center justify-between gap-3 text-[10px] text-slate-500 z-10">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500 z-10">
         <span className="text-[#00E599] font-bold tracking-wider truncate">
           SUPER_ADMIN_SECURITY_GATE
         </span>
 
-        <button
-          type="button"
-          onClick={onToggleVoice}
-          className={`p-2 sm:p-1.5 rounded border cursor-pointer shrink-0 ${
-            config.voiceGreetingEnabled
-              ? 'bg-[#00E599]/10 text-[#00E599] border-[#00E599]/40'
-              : 'bg-[#080D14] text-slate-500 border-[#142830]'
-          }`}
-        >
-          {config.voiceGreetingEnabled ? (
-            <Volume2 className="w-3.5 h-3.5" />
-          ) : (
-            <VolumeX className="w-3.5 h-3.5" />
+        <div className="flex items-center gap-2">
+          {onSelectTheme && (
+            <CyberThemeSelector activeTheme={themeId} onSelectTheme={onSelectTheme} />
           )}
-        </button>
+
+          <button
+            type="button"
+            onClick={onToggleVoice}
+            className={`p-2 sm:p-1.5 rounded border cursor-pointer shrink-0 ${
+              config.voiceGreetingEnabled
+                ? 'bg-[#00E599]/10 text-[#00E599] border-[#00E599]/40'
+                : 'bg-[#080D14] text-slate-500 border-[#142830]'
+            }`}
+          >
+            {config.voiceGreetingEnabled ? (
+              <Volume2 className="w-3.5 h-3.5" />
+            ) : (
+              <VolumeX className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Center 0/1 Binary Human Face + Auth Buttons */}
       <div className="my-auto py-3 sm:py-4 flex flex-col items-center text-center space-y-4 sm:space-y-5 z-10 max-w-2xl mx-auto w-full">
-        <BinaryFaceAICanvas isSpeaking={isSpeaking} onClickFace={triggerWelcomeVoice} />
+        <BinaryFaceAICanvas
+          isSpeaking={isSpeaking}
+          themeId={themeId}
+          onClickFace={triggerWelcomeVoice}
+        />
 
         <p className="text-[11px] sm:text-sm font-bold tracking-widest text-slate-200 uppercase px-2 leading-relaxed">
           WELCOME TO SUPER ADMIN. PLEASE PROVIDE THE CREDENTIALS.
@@ -2170,7 +2308,7 @@ export const SuperAdminBiometricGate: React.FC<SuperAdminBiometricGateProps> = (
           <button
             type="button"
             onClick={() => setActiveScanner('fingerprint')}
-            className="group relative px-4 py-3.5 sm:px-5 sm:py-4 rounded-lg bg-[#080F17] hover:bg-[#0D1A26] border border-[#00E599]/50 hover:border-[#00E599] shadow-[0_0_25px_rgba(0,229,153,0.14)] transition-all flex items-center justify-center gap-2.5 sm:gap-3 cursor-pointer"
+            className="group relative px-4 py-3.5 sm:px-5 sm:py-4 rounded-lg bg-[#080F17] hover:bg-[#0D1A26] border border-[#00E599]/50 hover:border-[#00E599] transition-all flex items-center justify-center gap-2.5 sm:gap-3 cursor-pointer"
           >
             <Fingerprint className="w-5 h-5 sm:w-6 sm:h-6 text-[#00E599] shrink-0" />
             <span className="text-xs sm:text-sm font-bold tracking-wider text-slate-100">
@@ -2181,7 +2319,7 @@ export const SuperAdminBiometricGate: React.FC<SuperAdminBiometricGateProps> = (
           <button
             type="button"
             onClick={() => setActiveScanner('face')}
-            className="group relative px-4 py-3.5 sm:px-5 sm:py-4 rounded-lg bg-[#080F17] hover:bg-[#0D1A26] border border-[#38BDF8]/50 hover:border-[#38BDF8] shadow-[0_0_25px_rgba(56,189,248,0.14)] transition-all flex items-center justify-center gap-2.5 sm:gap-3 cursor-pointer"
+            className="group relative px-4 py-3.5 sm:px-5 sm:py-4 rounded-lg bg-[#080F17] hover:bg-[#0D1A26] border border-[#38BDF8]/50 hover:border-[#38BDF8] transition-all flex items-center justify-center gap-2.5 sm:gap-3 cursor-pointer"
           >
             <ScanFace className="w-5 h-5 sm:w-6 sm:h-6 text-[#38BDF8] shrink-0" />
             <span className="text-xs sm:text-sm font-bold tracking-wider text-slate-100">
@@ -2236,6 +2374,7 @@ export const SuperAdminBiometricGate: React.FC<SuperAdminBiometricGateProps> = (
         operation="verify"
         config={config}
         voiceEnabled={config.voiceGreetingEnabled}
+        themeId={themeId}
         onClose={() => setActiveScanner(null)}
         onEnrollSuccess={() => {}}
         onVerifyResult={handleVerdictOutcome}

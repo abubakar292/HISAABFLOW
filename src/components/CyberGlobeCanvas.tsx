@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
+import { CyberThemeId, getCyberThemePalette } from './HackerBiometricSystem';
 
 export interface CyberGlobeNode {
   id: string;
@@ -20,6 +21,7 @@ interface CyberGlobeCanvasProps {
   selectedNodeId: string | null;
   onSelectNode: (id: string) => void;
   totalStorageBytes: number;
+  themeId?: CyberThemeId;
 }
 
 interface ProjectedNode {
@@ -192,6 +194,7 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
   nodes,
   selectedNodeId,
   onSelectNode,
+  themeId = 'emerald',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [autoRotate, setAutoRotate] = useState(true);
@@ -313,6 +316,7 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const palette = getCyberThemePalette(themeId);
     let animationFrameId: number;
     let pulseTick = 0;
 
@@ -340,7 +344,7 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
 
       // 0. Subtle Hacker Background Grid & Flowing Blurred Code Streams Behind the Globe
       ctx.save();
-      ctx.strokeStyle = 'rgba(0, 229, 153, 0.035)';
+      ctx.strokeStyle = `rgba(${palette.primaryRgb}, 0.038)`;
       ctx.lineWidth = 1;
       const gridStep = 28;
       for (let gx = 0; gx < width; gx += gridStep) {
@@ -367,22 +371,20 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
 
         ctx.save();
         ctx.font = `600 ${col.fontSize}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
-        ctx.shadowColor = cIdx % 2 === 0 ? '#00E599' : '#38BDF8';
+        ctx.shadowColor = cIdx % 2 === 0 ? palette.primary : palette.secondary;
         ctx.shadowBlur = col.blur * 3;
         const xPos = width * col.xRatio;
 
-        // Draw two stacked loops for seamless vertical flow
         for (let loop = 0; loop < 2; loop++) {
           col.lines.forEach((line, lIdx) => {
             const yPos = col.y + loop * blockHeight + lIdx * lineHeight;
             if (yPos > -20 && yPos < height + 20) {
-              // Fade out near top and bottom edges
               const edgeFade = Math.min(1, Math.min(yPos / 60, (height - yPos) / 60));
               const alpha = Math.max(0.02, col.opacity * edgeFade);
               const isHighlight = lIdx % 4 === 0;
               ctx.fillStyle = isHighlight
-                ? `rgba(56, 189, 248, ${(alpha * 1.25).toFixed(3)})`
-                : `rgba(0, 229, 153, ${alpha.toFixed(3)})`;
+                ? `rgba(${palette.secondaryRgb}, ${(alpha * 1.25).toFixed(3)})`
+                : `rgba(${palette.primaryRgb}, ${alpha.toFixed(3)})`;
               ctx.fillText(line, xPos, yPos);
             }
           });
@@ -443,7 +445,7 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(pulseTick * 0.15);
-      ctx.strokeStyle = 'rgba(0, 229, 153, 0.16)';
+      ctx.strokeStyle = `rgba(${palette.primaryRgb}, 0.18)`;
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 8, 16, 8]);
       ctx.beginPath();
@@ -452,7 +454,7 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
       ctx.setLineDash([]);
 
       ctx.rotate(-pulseTick * 0.32);
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+      ctx.strokeStyle = `rgba(${palette.secondaryRgb}, 0.16)`;
       ctx.setLineDash([2, 10]);
       ctx.beginPath();
       ctx.arc(0, 0, radius * 1.055, 0, Math.PI * 2);
@@ -460,17 +462,17 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
       ctx.setLineDash([]);
       ctx.restore();
 
-      // 2. Emerald-Teal Atmospheric Halo
+      // 2. Atmospheric Halo
       const outerHalo = ctx.createRadialGradient(cx, cy, radius * 0.72, cx, cy, radius * 1.3);
-      outerHalo.addColorStop(0, 'rgba(0, 229, 153, 0.08)');
-      outerHalo.addColorStop(0.6, 'rgba(56, 189, 248, 0.04)');
+      outerHalo.addColorStop(0, `rgba(${palette.primaryRgb}, 0.09)`);
+      outerHalo.addColorStop(0.6, `rgba(${palette.secondaryRgb}, 0.04)`);
       outerHalo.addColorStop(1, 'rgba(5, 8, 13, 0)');
       ctx.fillStyle = outerHalo;
       ctx.beginPath();
       ctx.arc(cx, cy, radius * 1.3, 0, Math.PI * 2);
       ctx.fill();
 
-      // 3. Globe Dark Ocean Sphere Fill (Semi-translucent so faint glow of background code is felt at the rim)
+      // 3. Globe Dark Ocean Sphere Fill
       const sphereGrad = ctx.createRadialGradient(
         cx - radius * 0.28,
         cy - radius * 0.28,
@@ -479,16 +481,16 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
         cy,
         radius
       );
-      sphereGrad.addColorStop(0, 'rgba(12, 24, 33, 0.94)');
-      sphereGrad.addColorStop(0.75, 'rgba(7, 14, 20, 0.96)');
-      sphereGrad.addColorStop(1, 'rgba(4, 8, 12, 0.98)');
+      sphereGrad.addColorStop(0, palette.bgElevated);
+      sphereGrad.addColorStop(0.75, palette.bgPanel);
+      sphereGrad.addColorStop(1, palette.bgDark);
       ctx.fillStyle = sphereGrad;
       ctx.beginPath();
       ctx.arc(cx, cy, radius, 0, Math.PI * 2);
       ctx.fill();
 
       // Crisp 1px Sphere Rim
-      ctx.strokeStyle = 'rgba(0, 229, 153, 0.32)';
+      ctx.strokeStyle = `rgba(${palette.primaryRgb}, 0.35)`;
       ctx.lineWidth = 1.1;
       ctx.beginPath();
       ctx.arc(cx, cy, radius, 0, Math.PI * 2);
@@ -512,7 +514,7 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
             started = false;
           }
         }
-        ctx.strokeStyle = 'rgba(20, 56, 66, 0.45)';
+        ctx.strokeStyle = `rgba(${palette.primaryRgb}, 0.14)`;
         ctx.stroke();
       }
 
@@ -532,7 +534,7 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
             started = false;
           }
         }
-        ctx.strokeStyle = 'rgba(20, 56, 66, 0.45)';
+        ctx.strokeStyle = `rgba(${palette.primaryRgb}, 0.14)`;
         ctx.stroke();
       }
 
@@ -545,12 +547,12 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
           const depthAlpha = Math.max(0.08, Math.min(1, (p.z + radius * 0.15) / (radius * 1.15)));
           if (p.z > 0) {
             ctx.fillStyle = d.isCoast
-              ? `rgba(0, 229, 153, ${(depthAlpha * 0.78).toFixed(2)})`
-              : `rgba(110, 231, 183, ${(depthAlpha * 0.48).toFixed(2)})`;
+              ? `rgba(${palette.primaryRgb}, ${(depthAlpha * 0.82).toFixed(2)})`
+              : `rgba(${palette.primaryRgb}, ${(depthAlpha * 0.45).toFixed(2)})`;
             const dotSize = (d.isCoast ? 1.6 : 1.32) * p.scale;
             ctx.fillRect(p.x - dotSize / 2, p.y - dotSize / 2, dotSize, dotSize);
           } else {
-            ctx.fillStyle = `rgba(0, 229, 153, ${(depthAlpha * 0.11).toFixed(2)})`;
+            ctx.fillStyle = `rgba(${palette.primaryRgb}, ${(depthAlpha * 0.11).toFixed(2)})`;
             ctx.fillRect(p.x - 0.5, p.y - 0.5, 1, 1);
           }
         }
@@ -600,10 +602,10 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
           ctx.moveTo(peer.x, peer.y);
           ctx.quadraticCurveTo(ctrlX, ctrlY, pNode.x, pNode.y);
           ctx.strokeStyle = isSelected
-            ? 'rgba(56, 189, 248, 0.92)'
+            ? `rgba(${palette.secondaryRgb}, 0.92)`
             : isSuspended
             ? 'rgba(244, 63, 94, 0.5)'
-            : 'rgba(0, 229, 153, 0.52)';
+            : `rgba(${palette.primaryRgb}, 0.55)`;
           ctx.lineWidth = isSelected ? 1.7 : 1.1;
           ctx.stroke();
 
@@ -612,7 +614,7 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
           const invT = 1 - t;
           const pktX = invT * invT * peer.x + 2 * invT * t * ctrlX + t * t * pNode.x;
           const pktY = invT * invT * peer.y + 2 * invT * t * ctrlY + t * t * pNode.y;
-          ctx.fillStyle = isSelected ? '#38BDF8' : '#00E599';
+          ctx.fillStyle = isSelected ? palette.secondary : palette.primary;
           ctx.beginPath();
           ctx.arc(pktX, pktY, isSelected ? 2.5 : 1.8, 0, Math.PI * 2);
           ctx.fill();
@@ -632,7 +634,6 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
         const s = Math.max(0.75, Math.min(1.25, scaleFactor)) * (isFocused ? 1.2 : 0.95);
         ctx.scale(s, s);
 
-        // Animated radar ripple ring under pin
         const rippleScale = 1 + (Math.sin(pulseTick * 2.5) + 1) * 0.35;
         ctx.strokeStyle = color;
         ctx.globalAlpha = isFocused ? 0.7 : 0.35;
@@ -653,7 +654,6 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
         ctx.shadowColor = color;
         ctx.shadowBlur = isFocused ? 16 : 9;
 
-        // Teardrop pin body
         ctx.fillStyle = color;
         ctx.beginPath();
         ctx.moveTo(0, 0);
@@ -664,7 +664,7 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
         ctx.fill();
 
         ctx.shadowBlur = 0;
-        ctx.fillStyle = '#05080D';
+        ctx.fillStyle = palette.bgDark;
         ctx.beginPath();
         ctx.arc(0, -13.5, 3, 0, Math.PI * 2);
         ctx.fill();
@@ -680,15 +680,15 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
           const isSelected = pNode.id === selectedNodeId;
           const isHovered = pNode.id === hoveredNodeId;
           const isSuspended = pNode.node.status === 'suspended';
-          const isIceBlue = isSelected || Boolean(pNode.node.freeAccess) || idx % 3 === 1;
+          const isAltColor = isSelected || Boolean(pNode.node.freeAccess) || idx % 3 === 1;
 
           const pinColor = isSuspended
             ? '#F43F5E'
             : isSelected
-            ? '#38BDF8'
-            : isIceBlue
-            ? '#38BDF8'
-            : '#00E599';
+            ? palette.secondary
+            : isAltColor
+            ? palette.secondary
+            : palette.primary;
 
           drawLocationPin(pNode.x, pNode.y, pinColor, pNode.scale, isSelected || isHovered);
 
@@ -700,14 +700,14 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
             const by = Math.max(12, pNode.y - 26);
 
             ctx.fillStyle = 'rgba(5, 8, 13, 0.92)';
-            ctx.strokeStyle = isSelected ? '#38BDF8' : '#00E599';
+            ctx.strokeStyle = isSelected ? palette.secondary : palette.primary;
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.roundRect(bx, by, textW + 12, 18, 3);
             ctx.fill();
             ctx.stroke();
 
-            ctx.fillStyle = isSelected ? '#38BDF8' : '#00E599';
+            ctx.fillStyle = isSelected ? palette.secondary : palette.primary;
             ctx.fillText(label, bx + 6, by + 12.5);
           }
         });
@@ -718,7 +718,7 @@ export const CyberGlobeCanvas: React.FC<CyberGlobeCanvasProps> = ({
 
     animationFrameId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(animationFrameId);
-  }, [nodes, selectedNodeId, hoveredNodeId, autoRotate]);
+  }, [nodes, selectedNodeId, hoveredNodeId, autoRotate, themeId]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     isDraggingRef.current = true;

@@ -59,6 +59,11 @@ import { getInitials } from '../utils/brandIdentity';
 import { CyberGlobeCanvas, CyberGlobeNode } from '../components/CyberGlobeCanvas';
 import {
   AdminSecurityConfig,
+  CyberThemeId,
+  getCyberThemePalette,
+  CyberThemeSelector,
+  CyberThemeStyleInjector,
+  isHardwareWebAuthnHash,
   isResNet34Hash,
   hasEnrolledBiometrics,
   loadLocalAdminSecurityConfig,
@@ -265,6 +270,19 @@ export default function SuperAdminPage() {
     }
   };
 
+  const activeCyberTheme: CyberThemeId = adminSecConfig.cyberTheme || 'emerald';
+  const themePalette = getCyberThemePalette(activeCyberTheme);
+
+  const handleSelectCyberTheme = (nextTheme: CyberThemeId) => {
+    if (soundEnabled) {
+      playHackerTelemetryBeep(audioCtxRef, 1180, 0.04, 'sine', 0.06);
+    }
+    persistAdminSecurityConfig({
+      ...adminSecConfig,
+      cyberTheme: nextTheme,
+    });
+  };
+
   const handleLockBiometricGateNow = () => {
     if (!hasEnrolledBiometrics(adminSecConfig)) {
       setActiveTab('security');
@@ -437,9 +455,8 @@ export default function SuperAdminPage() {
             ...data,
             fingerprintEnrolled: Boolean(
               data.fingerprintEnrolled &&
-                (data.fingerprintVisitorId ||
-                  data.fingerprintVaultSeal ||
-                  data.fingerprintHash)
+                isHardwareWebAuthnHash(data.fingerprintHash) &&
+                Boolean(data.webauthnCredentialId)
             ),
             faceEnrolled: Boolean(
               data.faceEnrolled &&
@@ -1508,6 +1525,8 @@ export default function SuperAdminPage() {
     return (
       <SuperAdminBiometricGate
         config={adminSecConfig}
+        themeId={activeCyberTheme}
+        onSelectTheme={handleSelectCyberTheme}
         onUnlockSuccess={handleUnlockBiometricGate}
         onToggleVoice={() => {
           persistAdminSecurityConfig({
@@ -1524,10 +1543,13 @@ export default function SuperAdminPage() {
   const switchTreeNodes = tenants.slice(0, 4);
 
   return (
-    <div className="space-y-3 text-slate-100 font-mono">
+    <div className="sa-theme-scope space-y-3 text-slate-100 font-mono">
+      <CyberThemeStyleInjector themeId={activeCyberTheme} />
+
       {/* Full-Screen Matte Black ACCESS GRANTED / ACCESS DENIED Verdict Screen */}
       <BiometricVerdictOverlay
         verdict={settingsVerdict}
+        themeId={activeCyberTheme}
         onDismiss={() => setSettingsVerdict(null)}
       />
 
@@ -1611,6 +1633,12 @@ export default function SuperAdminPage() {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2">
+            {/* 1-Click 4-Mode Cyber Theme Switcher */}
+            <CyberThemeSelector
+              activeTheme={activeCyberTheme}
+              onSelectTheme={handleSelectCyberTheme}
+            />
+
             <button
               type="button"
               onClick={handleLockBiometricGateNow}
@@ -2186,11 +2214,11 @@ export default function SuperAdminPage() {
                     <Fingerprint className="w-5 h-5 text-[#00E599]" />
                   </div>
                   <div className="min-w-0">
-                    <h3 className="text-sm font-bold text-slate-100">FINGERPRINT</h3>
+                    <h3 className="text-sm font-bold text-slate-100">HARDWARE FINGERPRINT</h3>
                     <p className="text-[11px] text-slate-400 truncate">
                       {adminSecConfig.fingerprintEnrolled
-                        ? `HASH :: ${adminSecConfig.fingerprintHash || 'FPJS_LOCKED'}`
-                        : 'NO_CREDENTIAL_STORED'}
+                        ? `HW_KEY :: ${adminSecConfig.fingerprintHash || 'WEBAUTHN_LOCKED'}`
+                        : 'NO_HARDWARE_FINGERPRINT_LINKED'}
                     </p>
                   </div>
                 </div>
@@ -2220,8 +2248,8 @@ export default function SuperAdminPage() {
                   <Fingerprint className="w-4 h-4 shrink-0" />
                   <span className="truncate">
                     {adminSecConfig.fingerprintEnrolled
-                      ? '[ UPDATE FINGERPRINT ]'
-                      : '[ SET FINGERPRINT ]'}
+                      ? '[ UPDATE HARDWARE FINGERPRINT ]'
+                      : '[ SET HARDWARE FINGERPRINT ]'}
                   </span>
                 </button>
 
@@ -2233,15 +2261,12 @@ export default function SuperAdminPage() {
                         ...adminSecConfig,
                         fingerprintEnrolled: false,
                         fingerprintHash: '',
-                        fingerprintVisitorId: '',
-                        fingerprintVaultSeal: '',
-                        fingerprintDescriptor: [],
-                        fingerprintSamples: [],
+                        webauthnCredentialId: '',
                       });
-                      toast('Fingerprint removed from backend.', 'info');
+                      toast('Hardware Fingerprint removed from backend.', 'info');
                     }}
                     className="py-2.5 px-3 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-bold cursor-pointer shrink-0"
-                    title="Remove Fingerprint"
+                    title="Remove Hardware Fingerprint"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -2443,6 +2468,7 @@ export default function SuperAdminPage() {
                     }
                   }}
                   totalStorageBytes={totalDbBytes}
+                  themeId={activeCyberTheme}
                 />
               </div>
 
@@ -2466,36 +2492,36 @@ export default function SuperAdminPage() {
                   >
                     <defs>
                       <linearGradient id="emeraldWave1" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#00E599" stopOpacity="0.65" />
-                        <stop offset="100%" stopColor="#00E599" stopOpacity="0.04" />
+                        <stop offset="0%" stopColor={themePalette.primary} stopOpacity="0.65" />
+                        <stop offset="100%" stopColor={themePalette.primary} stopOpacity="0.04" />
                       </linearGradient>
                       <linearGradient id="iceWave2" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.4" />
-                        <stop offset="100%" stopColor="#38BDF8" stopOpacity="0.02" />
+                        <stop offset="0%" stopColor={themePalette.secondary} stopOpacity="0.4" />
+                        <stop offset="100%" stopColor={themePalette.secondary} stopOpacity="0.02" />
                       </linearGradient>
                     </defs>
 
                     {/* Background Tactical Grid Lines */}
-                    <line x1="0" y1="22" x2="320" y2="22" stroke="#11222B" strokeWidth="0.7" />
-                    <line x1="0" y1="44" x2="320" y2="44" stroke="#11222B" strokeWidth="0.7" />
-                    <line x1="0" y1="66" x2="320" y2="66" stroke="#11222B" strokeWidth="0.7" />
-                    <line x1="80" y1="0" x2="80" y2="88" stroke="#11222B" strokeWidth="0.7" />
-                    <line x1="160" y1="0" x2="160" y2="88" stroke="#11222B" strokeWidth="0.7" />
-                    <line x1="240" y1="0" x2="240" y2="88" stroke="#11222B" strokeWidth="0.7" />
+                    <line x1="0" y1="22" x2="320" y2="22" stroke={themePalette.border} strokeWidth="0.7" />
+                    <line x1="0" y1="44" x2="320" y2="44" stroke={themePalette.border} strokeWidth="0.7" />
+                    <line x1="0" y1="66" x2="320" y2="66" stroke={themePalette.border} strokeWidth="0.7" />
+                    <line x1="80" y1="0" x2="80" y2="88" stroke={themePalette.border} strokeWidth="0.7" />
+                    <line x1="160" y1="0" x2="160" y2="88" stroke={themePalette.border} strokeWidth="0.7" />
+                    <line x1="240" y1="0" x2="240" y2="88" stroke={themePalette.border} strokeWidth="0.7" />
 
                     {/* Secondary Harmonic Wave */}
                     <path
                       d={wavePathSecondary}
                       fill="url(#iceWave2)"
-                      stroke="#38BDF8"
+                      stroke={themePalette.secondary}
                       strokeWidth="1.2"
                     />
 
-                    {/* Primary High-Intensity Matrix Emerald Wave */}
+                    {/* Primary High-Intensity Wave */}
                     <path
                       d={wavePathPrimary}
                       fill="url(#emeraldWave1)"
-                      stroke="#00E599"
+                      stroke={themePalette.primary}
                       strokeWidth="1.8"
                     />
 
@@ -2505,7 +2531,7 @@ export default function SuperAdminPage() {
                       y1="0"
                       x2={scanLineX}
                       y2="88"
-                      stroke="#00E599"
+                      stroke={themePalette.primary}
                       strokeWidth="1.2"
                       strokeOpacity="0.75"
                     />
@@ -3672,13 +3698,14 @@ export default function SuperAdminPage() {
         </div>
       )}
 
-      {/* ── REAL BIOMETRIC SCANNER POPUP (FINGERPRINT WEBAUTHN/HOLD & LIVE CAMERA FACE RECOGNITION) ── */}
+      {/* ── REAL BIOMETRIC SCANNER POPUP (PHONE HARDWARE FINGERPRINT WEBAUTHN & LIVE CAMERA FACE RECOGNITION) ── */}
       <HackerBiometricScannerModal
         isOpen={biometricScannerModal !== null}
         biometricType={biometricScannerModal?.biometricType || 'fingerprint'}
         operation={biometricScannerModal?.operation || 'enroll'}
         config={adminSecConfig}
         voiceEnabled={adminSecConfig.voiceGreetingEnabled}
+        themeId={activeCyberTheme}
         onClose={() => setBiometricScannerModal(null)}
         onEnrollSuccess={(payload) => {
           if (!biometricScannerModal) return;
@@ -3686,23 +3713,16 @@ export default function SuperAdminPage() {
           setBiometricScannerModal(null);
 
           if (biometricType === 'fingerprint') {
-            const newFpDesc = payload.fingerprintDescriptor || [];
-            const newFpSamples = payload.fingerprintSamples || [];
-
             persistAdminSecurityConfig({
               ...adminSecConfig,
               fingerprintEnrolled: true,
               fingerprintHash: payload.hash,
               fingerprintEnrolledAt: new Date().toISOString(),
-              fingerprintVisitorId: payload.fingerprintVisitorId || '',
-              fingerprintVaultSeal: payload.fingerprintVaultSeal || '',
-              fingerprintTouchSpot: payload.fingerprintTouchSpot || { x: 0.5, y: 0.5 },
-              fingerprintDescriptor: newFpDesc,
-              fingerprintSamples: newFpSamples,
+              webauthnCredentialId: payload.webauthnCredentialId || '',
             });
             sessionStorage.setItem('hf_superadmin_biometric_unlocked', 'true');
-            pushTerminalTrace('TRACE', 'ENROLL_FPJS_ULTRA::OK', payload.hash);
-            success(`Fingerprint signature encrypted! Click [ LOCK ] anytime to test.`);
+            pushTerminalTrace('TRACE', 'ENROLL_WEBAUTHN_HW::OK', payload.hash);
+            success(`Phone Hardware Fingerprint linked & encrypted! Click [ LOCK ] anytime to test.`);
           } else {
             const newFaceDesc = payload.faceDescriptor || [];
             const newFaceSamples = payload.faceSamples || [];
@@ -3717,7 +3737,7 @@ export default function SuperAdminPage() {
             });
             sessionStorage.setItem('hf_superadmin_biometric_unlocked', 'true');
             pushTerminalTrace('TRACE', 'ENROLL_RESNET34_FACE::OK', payload.hash);
-            success(`ResNet-34 Deep Neural Face vector encrypted! Click [ LOCK_NOW ] to test.`);
+            success(`ResNet-34 Deep Neural Face vector encrypted! Click [ LOCK ] to test.`);
           }
         }}
         onVerifyResult={(verdict) => {
