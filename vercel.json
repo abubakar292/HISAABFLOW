@@ -5,7 +5,7 @@
       "destination": "/.well-known/assetlinks.json"
     },
     {
-      "source": "/((?!assets/|.*\\..*).*)",
+      "source": "/((?!\\.well-known/|assets/|models/|play-store-assets/|.*\\..*).*)",
       "destination": "/index.html"
     }
   ],
@@ -28,11 +28,15 @@
       "headers": [
         {
           "key": "Content-Type",
-          "value": "application/json"
+          "value": "application/json; charset=utf-8"
+        },
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
         },
         {
           "key": "Cache-Control",
-          "value": "public, max-age=0, must-revalidate"
+          "value": "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0"
         }
       ]
     },
@@ -41,7 +45,7 @@
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, max-age=0, must-revalidate"
+          "value": "no-store, no-cache, must-revalidate, max-age=0"
         }
       ]
     }

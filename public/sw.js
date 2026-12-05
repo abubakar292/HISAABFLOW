@@ -1,8 +1,7 @@
-const CACHE_NAME = 'hisaabflow-pos-v2';
+const CACHE_NAME = 'hisaabflow-pos-v3';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
-  '/manifest.json',
   '/logo.png',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
@@ -41,6 +40,16 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);
+
+  // CRITICAL FOR PLAY STORE TWA FULLSCREEN (NO ADDRESS BAR / NO BOTTOM BAR):
+  // Never intercept or cache Digital Asset Links (/.well-known/assetlinks.json) or Web Manifest
+  if (
+    url.pathname.startsWith('/.well-known/') ||
+    url.pathname === '/assetlinks.json' ||
+    url.pathname === '/manifest.json'
+  ) {
+    return;
+  }
 
   // Never cache live auth or database API requests
   if (

@@ -27,14 +27,14 @@ export default function Layout() {
 
   const isSuperAdminRoute = isMasterAdmin || location.pathname === '/super-admin';
 
-  // Dedicated full-width layout for Master Super Admin portal (POS unavailable for Super Admin)
+  // Dedicated full-width layout for Master Super Admin portal (clean POS surface)
   if (isSuperAdminRoute) {
     return (
-      <div className="flex h-screen overflow-hidden bg-[#05080D] text-slate-100 antialiased selection:bg-[#00E599]/25 selection:text-[#00E599]">
+      <div className="flex h-screen overflow-hidden bg-surface-2 antialiased selection:bg-[#522D60] selection:text-white">
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
           <Navbar showMenuButton={false} />
-          <main className="flex-1 overflow-y-auto overflow-x-hidden bg-[#05080D]">
-            <div className="p-2.5 sm:p-4 lg:p-5 max-w-[1440px] mx-auto pb-12">
+          <main className="flex-1 overflow-y-auto overflow-x-hidden">
+            <div className="p-3.5 sm:p-6 lg:p-8 max-w-7xl mx-auto pb-16">
               <Outlet />
             </div>
           </main>
