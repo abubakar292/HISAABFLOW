@@ -646,19 +646,21 @@ export const ShopNetworkGlobeCard: React.FC<ShopNetworkGlobeCardProps> = ({
         {/* Main 2-Column Showcase Grid: 3D Globe on Left, Clean Selected Shop Card on Right */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-center pt-3">
           {/* 3D Interactive Canvas */}
-          <div className="lg:col-span-7 relative h-[290px] sm:h-[340px] flex items-center justify-center">
-            <canvas
-              ref={canvasRef}
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              className="w-full h-full cursor-grab active:cursor-grabbing touch-none"
-            />
+          <div className="lg:col-span-7 flex flex-col items-center">
+            <div className="relative w-full h-[250px] sm:h-[320px] flex items-center justify-center">
+              <canvas
+                ref={canvasRef}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                className="w-full h-full cursor-grab active:cursor-grabbing touch-none"
+              />
+            </div>
 
-            {/* Floating Bottom-Left Total Network Pill */}
-            <div className="pointer-events-none absolute bottom-2 left-2 px-3 py-1.5 rounded-xl bg-white/10 backdrop-blur-md border border-white/15 text-[11px] flex items-center gap-2 text-purple-100">
-              <Database className="w-3.5 h-3.5 text-emerald-300" />
-              <span>
+            {/* Clean Responsive Total Network Pill */}
+            <div className="w-full sm:w-auto mt-1 sm:mt-0 px-3.5 py-2 rounded-xl bg-white/10 backdrop-blur-md border border-white/15 text-[11px] flex items-center justify-center sm:justify-start gap-2 text-purple-100">
+              <Database className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+              <span className="truncate">
                 Total Network: <strong className="text-white">{formatBytes(totalDbBytes)}</strong> (
                 {totalDbRecords.toLocaleString()} records)
               </span>
@@ -688,7 +690,7 @@ export const ShopNetworkGlobeCard: React.FC<ShopNetworkGlobeCardProps> = ({
                   </div>
 
                   <span
-                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 whitespace-nowrap ${
                       selectedShop.status === 'suspended'
                         ? 'bg-rose-500/20 text-rose-200 border-rose-400/30'
                         : selectedShop.isFreeAccess
@@ -729,13 +731,13 @@ export const ShopNetworkGlobeCard: React.FC<ShopNetworkGlobeCardProps> = ({
                   <span className="text-[10px] font-bold uppercase tracking-wider text-purple-200/70 block">
                     Jump to Shop on 3D Globe
                   </span>
-                  <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto pr-1">
+                  <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-1">
                     {shops.map((s) => (
                       <button
                         key={s.id}
                         type="button"
                         onClick={() => onSelectShop(s.id)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer truncate max-w-[155px] border ${
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer truncate max-w-[165px] border ${
                           s.id === selectedShop.id
                             ? 'bg-white text-[#522D60] border-white shadow-xs'
                             : 'bg-white/10 hover:bg-white/20 text-purple-100 border-white/15'
@@ -747,20 +749,20 @@ export const ShopNetworkGlobeCard: React.FC<ShopNetworkGlobeCardProps> = ({
                   </div>
                 </div>
 
-                {/* Quick Actions for Selected Shop */}
+                {/* Quick Actions for Selected Shop (Responsive Grid — Never Squeezes on Mobile/Tablet) */}
                 {isSelectedOwner ? (
                   <div className="pt-2 border-t border-white/10 flex items-center gap-2 text-xs text-emerald-300 font-bold">
-                    <ShieldCheck className="w-4 h-4" />
+                    <ShieldCheck className="w-4 h-4 shrink-0" />
                     <span>Master Super Admin Account (Protected)</span>
                   </div>
                 ) : (
-                  <div className="pt-2 border-t border-white/10 flex flex-wrap items-center gap-2">
+                  <div className="pt-2 border-t border-white/10 grid grid-cols-1 sm:grid-cols-3 gap-2">
                     {onToggleFreeAccess && (
                       <button
                         type="button"
                         disabled={busyShopId === selectedShop.id}
                         onClick={() => onToggleFreeAccess(selectedShop.id)}
-                        className="flex-1 py-2 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
+                        className="w-full py-2.5 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-bold transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
                       >
                         {selectedShop.isFreeAccess ? 'Switch to Paid' : 'Set Free Access'}
                       </button>
@@ -771,12 +773,12 @@ export const ShopNetworkGlobeCard: React.FC<ShopNetworkGlobeCardProps> = ({
                         type="button"
                         disabled={backingUpShopId === selectedShop.id}
                         onClick={() => onBackupShop(selectedShop.id)}
-                        className="flex-1 py-2 px-3 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/30 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                        className="w-full py-2.5 px-3 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/30 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
                       >
-                        <Cloud className="w-3.5 h-3.5" />
+                        <Cloud className="w-3.5 h-3.5 shrink-0" />
                         <span>
                           {backingUpShopId === selectedShop.id
-                            ? 'Backing up...'
+                            ? 'Saving...'
                             : selectedShop.autoBackupEnabled
                             ? 'Auto-Synced'
                             : 'Backup Now'}
@@ -788,9 +790,9 @@ export const ShopNetworkGlobeCard: React.FC<ShopNetworkGlobeCardProps> = ({
                       <button
                         type="button"
                         onClick={() => onToggleStatus(selectedShop.id)}
-                        className="py-2 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-purple-100 border border-white/15 text-xs font-bold transition-all cursor-pointer"
+                        className="w-full py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-purple-100 border border-white/15 text-xs font-bold transition-all cursor-pointer whitespace-nowrap"
                       >
-                        {selectedShop.status === 'active' ? 'Suspend' : 'Activate'}
+                        {selectedShop.status === 'active' ? 'Suspend Shop' : 'Activate Shop'}
                       </button>
                     )}
                   </div>

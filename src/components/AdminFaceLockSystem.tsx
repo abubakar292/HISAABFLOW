@@ -3,16 +3,14 @@ import {
   Camera,
   CheckCircle2,
   KeyRound,
-  Lock,
-  RefreshCw,
   ScanFace,
-  ShieldAlert,
   ShieldCheck,
   Volume2,
   VolumeX,
   X,
   XCircle,
 } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import * as faceapi from '@vladmandic/face-api';
 
 export interface AdminFaceSecurityConfig {
@@ -185,56 +183,68 @@ function buildFaceSignatureHash(descriptor: number[]): string {
   return `RESNET34::${slice.join('')}`;
 }
 
-// ── COMPACT BRANDED VERDICT PILL BANNER (ACCESS GRANTED / ACCESS DENIED) ──
+// ── RESPONSIVE BRANDED VERDICT PILL BANNER (NEVER SQUEEZES ON MOBILE OR TABLET) ──
 export const BrandedFaceVerdictBanner: React.FC<{
   verdict: FaceVerdictState | null;
   onDismiss: () => void;
 }> = ({ verdict, onDismiss }) => {
   useEffect(() => {
     if (!verdict) return;
-    const timer = setTimeout(onDismiss, 3400);
+    const timer = setTimeout(onDismiss, 3500);
     return () => clearTimeout(timer);
   }, [verdict, onDismiss]);
 
-  if (!verdict) return null;
-  const isGranted = verdict.status === 'granted';
-
   return (
-    <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[80] px-4 pointer-events-auto animate-in fade-in slide-in-from-top-3 duration-200">
-      <div
-        onClick={onDismiss}
-        className={`flex items-center gap-3 px-4 py-2.5 rounded-full shadow-xl border cursor-pointer backdrop-blur-md ${
-          isGranted
-            ? 'bg-white/95 border-emerald-200 text-gray-900 shadow-emerald-500/10'
-            : 'bg-white/95 border-rose-200 text-gray-900 shadow-rose-500/10'
-        }`}
-      >
-        <div
-          className={`w-7 h-7 rounded-full flex items-center justify-center text-white shrink-0 ${
-            isGranted ? 'bg-emerald-600' : 'bg-rose-600'
-          }`}
+    <AnimatePresence>
+      {verdict && (
+        <motion.div
+          initial={{ opacity: 0, y: -18, scale: 0.94 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -14, scale: 0.95 }}
+          transition={{ type: 'spring', stiffness: 380, damping: 26 }}
+          className="fixed top-4 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-[90] flex justify-center pointer-events-none"
         >
-          {isGranted ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
-        </div>
-        <div className="pr-1">
-          <div className="flex items-center gap-2">
-            <span
-              className={`text-xs font-extrabold tracking-tight ${
-                isGranted ? 'text-emerald-700' : 'text-rose-700'
+          <div
+            onClick={onDismiss}
+            className={`pointer-events-auto w-full max-w-[360px] sm:w-auto sm:min-w-[300px] flex items-center gap-3 px-4 py-3 rounded-2xl shadow-2xl border cursor-pointer backdrop-blur-md ${
+              verdict.status === 'granted'
+                ? 'bg-white/95 border-emerald-200 text-gray-900 shadow-emerald-500/15'
+                : 'bg-white/95 border-rose-200 text-gray-900 shadow-rose-500/15'
+            }`}
+          >
+            <div
+              className={`w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0 shadow-xs ${
+                verdict.status === 'granted' ? 'bg-emerald-600' : 'bg-rose-600'
               }`}
             >
-              {verdict.title}
-            </span>
-            {verdict.confidenceText && (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FAF5FC] text-[#522D60] border border-[#522D60]/15">
-                {verdict.confidenceText}
-              </span>
-            )}
+              {verdict.status === 'granted' ? (
+                <CheckCircle2 className="w-5 h-5" />
+              ) : (
+                <XCircle className="w-5 h-5" />
+              )}
+            </div>
+
+            <div className="min-w-0 flex-1 text-left">
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className={`text-xs sm:text-sm font-black tracking-tight whitespace-nowrap ${
+                    verdict.status === 'granted' ? 'text-emerald-700' : 'text-rose-700'
+                  }`}
+                >
+                  {verdict.title}
+                </span>
+                {verdict.confidenceText && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FAF5FC] text-[#522D60] border border-[#522D60]/15 whitespace-nowrap shrink-0">
+                    {verdict.confidenceText}
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-gray-500 truncate mt-0.5">{verdict.subtitle}</p>
+            </div>
           </div>
-          <p className="text-[11px] text-gray-500">{verdict.subtitle}</p>
-        </div>
-      </div>
-    </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };
 
@@ -492,125 +502,151 @@ export const FaceRecognitionScannerModal: React.FC<FaceRecognitionScannerModalPr
     };
   }, [isOpen, operation]);
 
-  if (!isOpen) return null;
-
   // SVG Ring geometry
-  const ringRadius = 104;
+  const ringRadius = 96;
   const ringCircumference = 2 * Math.PI * ringRadius;
   const strokeDashoffset = ringCircumference - (progress / 100) * ringCircumference;
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-      <div className="w-full max-w-sm rounded-3xl bg-white border border-gray-100 p-6 shadow-2xl text-center space-y-5 relative overflow-hidden">
-        {/* Top Branded Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-[#FAF5FC] text-[#522D60] border border-[#522D60]/15 flex items-center justify-center">
-              <ScanFace className="w-4 h-4" />
-            </div>
-            <div className="text-left">
-              <h3 className="text-xs font-extrabold text-gray-900">
-                {operation === 'enroll' ? 'Setup HisaabFlow Face ID' : 'HisaabFlow Face ID'}
-              </h3>
-              <p className="text-[10px] text-gray-400">
-                {operation === 'enroll' ? '3-Frame Neural Face Enrollment' : 'Super Admin Verification'}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-xl text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs"
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9, y: 16 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.92, y: 12 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+            className="w-full max-w-[360px] sm:max-w-sm rounded-3xl bg-white border border-gray-100 p-5 sm:p-6 shadow-2xl text-center space-y-5 relative overflow-hidden"
           >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Circular Apple Face ID Style Camera Viewport + Smooth Animated Ring */}
-        <div className="relative w-56 h-56 mx-auto flex items-center justify-center">
-          {/* Outer Animated SVG Ring */}
-          <svg className="absolute inset-0 w-full h-full -rotate-90" viewBox="0 0 224 224">
-            <circle
-              cx="112"
-              cy="112"
-              r={ringRadius}
-              fill="none"
-              stroke="#F3E8FA"
-              strokeWidth="6"
-            />
-            <circle
-              cx="112"
-              cy="112"
-              r={ringRadius}
-              fill="none"
-              stroke={
-                verdictBadge === 'granted'
-                  ? '#10B981'
-                  : verdictBadge === 'denied'
-                  ? '#F43F5E'
-                  : '#522D60'
-              }
-              strokeWidth="6"
-              strokeLinecap="round"
-              strokeDasharray={ringCircumference}
-              strokeDashoffset={strokeDashoffset}
-              className="transition-all duration-300"
-            />
-          </svg>
-
-          {/* Circular Video Feed + 68-Point Landmark Canvas */}
-          <div className="w-48 h-48 rounded-full overflow-hidden bg-gray-900 relative shadow-inner border-4 border-white">
-            {cameraError ? (
-              <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center text-white space-y-2">
-                <Camera className="w-7 h-7 text-rose-400" />
-                <p className="text-[11px] text-gray-200 leading-snug">{cameraError}</p>
+            {/* Top Branded Header */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src="/logo.png"
+                  alt="HisaabFlow"
+                  className="w-8 h-8 rounded-xl object-contain shrink-0"
+                />
+                <div className="text-left min-w-0">
+                  <h3 className="text-xs sm:text-sm font-extrabold text-gray-900 truncate">
+                    {operation === 'enroll' ? 'Setup HisaabFlow Face ID' : 'HisaabFlow Face ID'}
+                  </h3>
+                  <p className="text-[10px] text-gray-400 truncate">
+                    {operation === 'enroll'
+                      ? '3-Frame Neural Face Enrollment'
+                      : 'Super Admin Verification'}
+                  </p>
+                </div>
               </div>
-            ) : (
-              <>
-                <video
-                  ref={videoRef}
-                  playsInline
-                  muted
-                  autoPlay
-                  className="w-full h-full object-cover scale-x-[-1]"
-                />
-                <canvas
-                  ref={overlayCanvasRef}
-                  className="absolute inset-0 w-full h-full object-cover scale-x-[-1] pointer-events-none"
-                />
-              </>
-            )}
-          </div>
-        </div>
 
-        {/* Compact Branded Verdict Pill (Access Granted / Access Denied) or Live Progress */}
-        <div className="min-h-[44px] flex flex-col items-center justify-center">
-          {verdictBadge === 'granted' ? (
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold shadow-xs animate-in zoom-in-95 duration-200">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              <span>Access Granted</span>
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 rounded-xl text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-          ) : verdictBadge === 'denied' ? (
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-extrabold shadow-xs animate-in zoom-in-95 duration-200">
-              <XCircle className="w-4 h-4 text-rose-600" />
-              <span>Access Denied</span>
+
+            {/* Circular Apple Face ID Style Camera Viewport + Smooth Animated Ring */}
+            <div className="relative w-52 h-52 sm:w-56 sm:h-56 mx-auto flex items-center justify-center">
+              {/* Outer Animated SVG Ring */}
+              <svg className="absolute inset-0 w-full h-full -rotate-90" viewBox="0 0 208 208">
+                <circle
+                  cx="104"
+                  cy="104"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="#F3E8FA"
+                  strokeWidth="6"
+                />
+                <circle
+                  cx="104"
+                  cy="104"
+                  r={ringRadius}
+                  fill="none"
+                  stroke={
+                    verdictBadge === 'granted'
+                      ? '#10B981'
+                      : verdictBadge === 'denied'
+                      ? '#F43F5E'
+                      : '#522D60'
+                  }
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={strokeDashoffset}
+                  className="transition-all duration-300"
+                />
+              </svg>
+
+              {/* Circular Video Feed + 68-Point Landmark Canvas */}
+              <div className="w-44 h-44 sm:w-48 sm:h-48 rounded-full overflow-hidden bg-gray-900 relative shadow-inner border-4 border-white">
+                {cameraError ? (
+                  <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center text-white space-y-2">
+                    <Camera className="w-7 h-7 text-rose-400" />
+                    <p className="text-[11px] text-gray-200 leading-snug">{cameraError}</p>
+                  </div>
+                ) : (
+                  <>
+                    <video
+                      ref={videoRef}
+                      playsInline
+                      muted
+                      autoPlay
+                      className="w-full h-full object-cover scale-x-[-1]"
+                    />
+                    <canvas
+                      ref={overlayCanvasRef}
+                      className="absolute inset-0 w-full h-full object-cover scale-x-[-1] pointer-events-none"
+                    />
+                  </>
+                )}
+              </div>
             </div>
-          ) : (
-            <div className="space-y-1">
-              <span className="inline-block px-3 py-1 rounded-full bg-[#FAF5FC] text-[#522D60] border border-[#522D60]/15 text-xs font-extrabold tabular-nums">
-                Scanning Face ID • {progress}%
-              </span>
-              <p className="text-xs text-gray-500">{statusText}</p>
+
+            {/* Compact Branded Verdict Pill (Access Granted / Access Denied) or Live Progress */}
+            <div className="min-h-[52px] flex flex-col items-center justify-center px-2">
+              {verdictBadge === 'granted' ? (
+                <motion.div
+                  initial={{ scale: 0.9, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs sm:text-sm font-extrabold shadow-xs whitespace-nowrap"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>Access Granted</span>
+                </motion.div>
+              ) : verdictBadge === 'denied' ? (
+                <motion.div
+                  initial={{ scale: 0.9, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm font-extrabold shadow-xs whitespace-nowrap"
+                >
+                  <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>Access Denied</span>
+                </motion.div>
+              ) : (
+                <div className="space-y-1.5">
+                  <span className="inline-block px-3.5 py-1 rounded-full bg-[#FAF5FC] text-[#522D60] border border-[#522D60]/15 text-xs font-extrabold tabular-nums whitespace-nowrap">
+                    Scanning Face ID • {progress}%
+                  </span>
+                  <p className="text-xs text-gray-500 leading-snug">{statusText}</p>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };
 
-// ── FULL-PAGE HISAABFLOW BRANDED FACE ID GATE WHEN ENTERING SUPER ADMIN ──
+// ── FULL-PAGE HISAABFLOW WELCOME & FACE VERIFICATION GATE ──
 interface SuperAdminFaceLockGateProps {
   config: AdminFaceSecurityConfig;
   onUnlockSuccess: () => void;
@@ -622,7 +658,8 @@ export const SuperAdminFaceLockGate: React.FC<SuperAdminFaceLockGateProps> = ({
   onUnlockSuccess,
   onToggleVoiceAndSound,
 }) => {
-  const [scannerOpen, setScannerOpen] = useState<boolean>(true);
+  // Starts CLOSED so the user first sees the HisaabFlow Logo + "Welcome to HisaabFlow / Please Verify Your Face" screen
+  const [scannerOpen, setScannerOpen] = useState<boolean>(false);
   const [verdict, setVerdict] = useState<FaceVerdictState | null>(null);
   const [showPinInput, setShowPinInput] = useState<boolean>(false);
   const [pinInput, setPinInput] = useState<string>('');
@@ -656,24 +693,37 @@ export const SuperAdminFaceLockGate: React.FC<SuperAdminFaceLockGateProps> = ({
   };
 
   return (
-    <div className="min-h-[78vh] flex items-center justify-center p-4">
+    <div className="min-h-[80vh] flex items-center justify-center px-3 py-6 sm:p-6">
       <BrandedFaceVerdictBanner verdict={verdict} onDismiss={() => setVerdict(null)} />
 
-      <div className="w-full max-w-md rounded-3xl bg-white border border-gray-100 shadow-card p-6 sm:p-8 text-center space-y-6">
-        {/* Top Brand Icon & Sound Toggle */}
-        <div className="flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAF5FC] text-[#522D60] border border-[#522D60]/15 text-[11px] font-bold">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>HisaabFlow Face ID</span>
+      <motion.div
+        initial={{ opacity: 0, y: 16, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+        className="w-full max-w-md rounded-3xl bg-white border border-gray-100 shadow-card p-6 sm:p-8 text-center space-y-6 relative overflow-hidden"
+      >
+        {/* Top Decorative Soft Plum Accent */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-72 h-48 rounded-full bg-[#522D60]/10 blur-3xl"
+        />
+
+        {/* Top Bar: Security Badge & Sound Toggle */}
+        <div className="relative z-10 flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAF5FC] text-[#522D60] border border-[#522D60]/15 text-[11px] font-bold whitespace-nowrap">
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>Super Admin Security</span>
           </span>
 
           <button
             type="button"
             onClick={onToggleVoiceAndSound}
             title={
-              config.voiceAndSoundEnabled ? 'Voice & Notification Sound: ON' : 'Voice & Sound: Muted'
+              config.voiceAndSoundEnabled
+                ? 'Voice & Notification Sound: ON'
+                : 'Voice & Sound: Muted'
             }
-            className={`p-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+            className={`p-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer shrink-0 ${
               config.voiceAndSoundEnabled
                 ? 'bg-[#FAF5FC] text-[#522D60] border-[#522D60]/20'
                 : 'bg-gray-50 text-gray-400 border-gray-200'
@@ -687,91 +737,122 @@ export const SuperAdminFaceLockGate: React.FC<SuperAdminFaceLockGateProps> = ({
           </button>
         </div>
 
-        {/* Center Branded Face ID Emblem */}
-        <div className="space-y-3">
-          <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-[#522D60] to-[#3B1E47] text-white mx-auto flex items-center justify-center shadow-lg shadow-[#522D60]/25">
-            <ScanFace className="w-10 h-10" />
-          </div>
-          <div>
-            <h1 className="text-lg sm:text-xl font-black text-gray-900 tracking-tight">
-              Super Admin Face Lock
+        {/* Center HisaabFlow Logo + Welcome Heading */}
+        <div className="relative z-10 space-y-4 pt-1">
+          <motion.div
+            initial={{ scale: 0.9 }}
+            animate={{ scale: 1 }}
+            transition={{ type: 'spring', stiffness: 260, damping: 20 }}
+            className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-[#FAF5FC] border-2 border-[#522D60]/15 mx-auto flex items-center justify-center shadow-md shadow-[#522D60]/10 p-3.5"
+          >
+            <img
+              src="/logo.png"
+              alt="HisaabFlow Logo"
+              className="w-full h-full object-contain"
+            />
+          </motion.div>
+
+          <div className="space-y-1.5">
+            <h1 className="text-xl sm:text-2xl font-black text-gray-900 tracking-tight">
+              Welcome to HisaabFlow
             </h1>
-            <p className="text-xs text-gray-400 mt-1">
-              Verify your enrolled Face ID to enter the HisaabFlow Super Admin Portal.
+            <p className="text-sm sm:text-base font-extrabold text-[#522D60]">
+              Please Verify Your Face
+            </p>
+            <p className="text-xs text-gray-400 max-w-xs mx-auto leading-relaxed">
+              Tap the button below to open the Face ID camera scanner and unlock the Super Admin Portal.
             </p>
           </div>
         </div>
 
         {/* Compact Access Granted / Access Denied Pill inside Card */}
-        {verdict && (
-          <div
-            className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-extrabold border ${
-              verdict.status === 'granted'
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : 'bg-rose-50 text-rose-700 border-rose-200'
-            }`}
-          >
-            {verdict.status === 'granted' ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            ) : (
-              <XCircle className="w-4 h-4 text-rose-600" />
-            )}
-            <span>{verdict.title}</span>
-          </div>
-        )}
+        <AnimatePresence>
+          {verdict && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.92 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.92 }}
+              className="flex justify-center"
+            >
+              <div
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-extrabold border whitespace-nowrap shadow-xs ${
+                  verdict.status === 'granted'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-rose-50 text-rose-700 border-rose-200'
+                }`}
+              >
+                {verdict.status === 'granted' ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                ) : (
+                  <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                )}
+                <span>{verdict.title}</span>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        {/* Primary Action: Scan Face ID */}
-        <div className="space-y-3">
+        {/* Primary Action: Verify Your Face Button */}
+        <div className="relative z-10 space-y-3 pt-1">
           <button
             type="button"
             onClick={() => setScannerOpen(true)}
-            className="w-full py-3 px-4 rounded-2xl bg-[#522D60] hover:bg-[#3f224a] text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-md shadow-[#522D60]/20 transition-all cursor-pointer"
+            className="w-full py-3.5 px-5 rounded-2xl bg-[#522D60] hover:bg-[#3f224a] active:scale-[0.99] text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-lg shadow-[#522D60]/25 transition-all cursor-pointer"
           >
-            <ScanFace className="w-4 h-4" />
-            <span>Unlock with Face Recognition</span>
+            <ScanFace className="w-5 h-5 shrink-0" />
+            <span>Verify Your Face</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowPinInput((prev) => !prev)}
-            className="text-xs font-bold text-gray-400 hover:text-[#522D60] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-400 hover:text-[#522D60] transition-colors cursor-pointer"
           >
-            {showPinInput ? 'Hide Fallback PIN' : 'Use 4-Digit Fallback PIN'}
+            <KeyRound className="w-3.5 h-3.5" />
+            <span>{showPinInput ? 'Hide Fallback PIN' : 'Use 4-Digit Fallback PIN'}</span>
           </button>
         </div>
 
         {/* Optional Fallback PIN Input */}
-        {showPinInput && (
-          <form onSubmit={handleVerifyPin} className="pt-2 border-t border-gray-100 space-y-2.5">
-            <div className="flex items-center gap-2">
-              <input
-                type="password"
-                inputMode="numeric"
-                maxLength={8}
-                placeholder="Enter Fallback PIN"
-                value={pinInput}
-                onChange={(e) => {
-                  setPinError(false);
-                  setPinInput(e.target.value);
-                }}
-                className={`flex-1 px-3.5 py-2 rounded-xl border text-xs font-bold text-center tracking-widest bg-gray-50 focus:outline-none ${
-                  pinError
-                    ? 'border-rose-300 text-rose-700'
-                    : 'border-gray-200 text-gray-900 focus:border-[#522D60]'
-                }`}
-              />
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl bg-gray-900 hover:bg-gray-800 text-white text-xs font-bold cursor-pointer"
-              >
-                Unlock
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
+        <AnimatePresence>
+          {showPinInput && (
+            <motion.form
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              onSubmit={handleVerifyPin}
+              className="relative z-10 pt-3 border-t border-gray-100 overflow-hidden"
+            >
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={8}
+                  placeholder="Enter Fallback PIN"
+                  value={pinInput}
+                  onChange={(e) => {
+                    setPinError(false);
+                    setPinInput(e.target.value);
+                  }}
+                  className={`flex-1 px-3.5 py-2.5 rounded-xl border text-xs font-bold text-center tracking-widest bg-gray-50 focus:outline-none ${
+                    pinError
+                      ? 'border-rose-300 text-rose-700'
+                      : 'border-gray-200 text-gray-900 focus:border-[#522D60]'
+                  }`}
+                />
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-gray-900 hover:bg-gray-800 text-white text-xs font-bold cursor-pointer shrink-0"
+                >
+                  Unlock
+                </button>
+              </div>
+            </motion.form>
+          )}
+        </AnimatePresence>
+      </motion.div>
 
-      {/* Live Face ID Camera Scanner Modal */}
+      {/* Live Face ID Camera Scanner Popup Modal (opens smoothly when "Verify Your Face" is clicked) */}
       <FaceRecognitionScannerModal
         isOpen={scannerOpen}
         operation="verify"

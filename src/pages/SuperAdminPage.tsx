@@ -1148,8 +1148,8 @@ export default function SuperAdminPage() {
         onDismiss={() => setFaceVerdictBanner(null)}
       />
 
-      {/* ── TOP HEADER (CLEAN POS STYLE — NO REGISTER SHOP BUTTON) ── */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+      {/* ── TOP HEADER (CLEAN POS STYLE — RESPONSIVE ON MOBILE, TABLET & DESKTOP) ── */}
+      <div className="flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-black text-gray-900 tracking-tight">
             Super Admin Portal
@@ -1159,12 +1159,12 @@ export default function SuperAdminPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full md:w-auto">
           <button
             type="button"
             onClick={handleLockAdminNow}
             title="Lock Super Admin with Face ID"
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FAF5FC] hover:bg-[#F3E8FA] text-[#522D60] border border-[#522D60]/20 text-xs font-bold transition-all cursor-pointer"
+            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 rounded-xl bg-[#FAF5FC] hover:bg-[#F3E8FA] text-[#522D60] border border-[#522D60]/20 text-xs font-bold transition-all cursor-pointer whitespace-nowrap"
           >
             <Lock className="w-3.5 h-3.5 shrink-0" />
             <span>Lock Face ID</span>
@@ -1173,15 +1173,15 @@ export default function SuperAdminPage() {
           <button
             type="button"
             onClick={() => setShowDriveModal(true)}
-            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+            className={`flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer whitespace-nowrap ${
               driveStatus === 'connected'
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
                 : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
             }`}
           >
             <Cloud className="w-4 h-4 shrink-0" />
-            <span>
-              {driveStatus === 'connected' ? 'Google Drive Connected' : 'Setup Google Drive'}
+            <span className="truncate">
+              {driveStatus === 'connected' ? 'Drive Connected' : 'Setup Drive'}
             </span>
           </button>
 
@@ -1189,50 +1189,50 @@ export default function SuperAdminPage() {
             type="button"
             onClick={() => fetchTenants(false)}
             disabled={refreshing}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
+            className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 rounded-xl bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 text-xs font-bold transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-[#522D60]' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${refreshing ? 'animate-spin text-[#522D60]' : ''}`} />
             <span>Refresh</span>
           </button>
         </div>
       </div>
 
-      {/* ── 4 POS KPI SUMMARY CARDS ── */}
+      {/* ── 4 POS KPI SUMMARY CARDS (RESPONSIVE 2-COL MOBILE / 4-COL DESKTOP) ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Card 1: Total Client Shops */}
         <div
           onClick={() => setActiveTab('accounts')}
-          className="bg-white rounded-2xl p-4 sm:p-5 shadow-card border border-gray-100 hover:border-[#522D60]/30 transition-all cursor-pointer"
+          className="bg-white rounded-2xl p-3.5 sm:p-5 shadow-card border border-gray-100 hover:border-[#522D60]/30 transition-all cursor-pointer"
         >
-          <div className="flex justify-between items-start mb-3">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-white bg-[#522D60] shadow-xs">
+          <div className="flex justify-between items-start gap-1.5 mb-3">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-white bg-[#522D60] shadow-xs shrink-0">
               <Users className="w-5 h-5" />
             </div>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FAF5FC] text-[#522D60] border border-[#522D60]/20">
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FAF5FC] text-[#522D60] border border-[#522D60]/20 whitespace-nowrap">
               {activeCount} Active
             </span>
           </div>
-          <h3 className="text-gray-400 text-xs font-semibold">Client Shop Accounts</h3>
-          <p className="text-lg sm:text-xl font-black text-gray-900 mt-0.5 tabular-nums">
+          <h3 className="text-gray-400 text-xs font-semibold truncate">Client Shop Accounts</h3>
+          <p className="text-base sm:text-xl font-black text-gray-900 mt-0.5 tabular-nums">
             {totalClients} Shops
           </p>
-          <p className="text-[11px] text-gray-400 mt-1">
+          <p className="text-[11px] text-gray-400 mt-1 truncate">
             {suspendedCount > 0 ? `${suspendedCount} suspended` : 'All shops active'}
           </p>
         </div>
 
         {/* Card 2: Cloud Database Storage */}
-        <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-card border border-gray-100">
-          <div className="flex justify-between items-start mb-3">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-white bg-emerald-600 shadow-xs">
+        <div className="bg-white rounded-2xl p-3.5 sm:p-5 shadow-card border border-gray-100">
+          <div className="flex justify-between items-start gap-1.5 mb-3">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-white bg-emerald-600 shadow-xs shrink-0">
               <Database className="w-5 h-5" />
             </div>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">
-              {dbRemainingMB.toFixed(1)} MB Free
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums whitespace-nowrap">
+              {dbRemainingMB.toFixed(0)} MB Free
             </span>
           </div>
-          <h3 className="text-gray-400 text-xs font-semibold">Cloud Storage Used</h3>
-          <p className="text-lg sm:text-xl font-black text-gray-900 mt-0.5 tabular-nums">
+          <h3 className="text-gray-400 text-xs font-semibold truncate">Cloud Storage Used</h3>
+          <p className="text-base sm:text-xl font-black text-gray-900 mt-0.5 tabular-nums">
             {formatDataSize(totalDbBytes)}
           </p>
           <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden mt-2">
@@ -1246,14 +1246,14 @@ export default function SuperAdminPage() {
         {/* Card 3: Subscriptions & Approvals */}
         <div
           onClick={() => setActiveTab('subscriptions')}
-          className="bg-white rounded-2xl p-4 sm:p-5 shadow-card border border-gray-100 hover:border-[#522D60]/30 transition-all cursor-pointer"
+          className="bg-white rounded-2xl p-3.5 sm:p-5 shadow-card border border-gray-100 hover:border-[#522D60]/30 transition-all cursor-pointer"
         >
-          <div className="flex justify-between items-start mb-3">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-white bg-amber-600 shadow-xs">
+          <div className="flex justify-between items-start gap-1.5 mb-3">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-white bg-amber-600 shadow-xs shrink-0">
               <CreditCard className="w-5 h-5" />
             </div>
             <span
-              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${
                 pendingRequestsCount > 0
                   ? 'bg-amber-50 text-amber-700 border-amber-200'
                   : 'bg-gray-50 text-gray-500 border-gray-200'
@@ -1262,11 +1262,11 @@ export default function SuperAdminPage() {
               {pendingRequestsCount} Pending
             </span>
           </div>
-          <h3 className="text-gray-400 text-xs font-semibold">Subscription Plan</h3>
-          <p className="text-lg sm:text-xl font-black text-gray-900 mt-0.5 tabular-nums">
+          <h3 className="text-gray-400 text-xs font-semibold truncate">Subscription Plan</h3>
+          <p className="text-base sm:text-xl font-black text-gray-900 mt-0.5 tabular-nums">
             Rs. {(subSettings.monthlyPricePkr || 1999).toLocaleString('en-PK')}/mo
           </p>
-          <p className="text-[11px] text-gray-400 mt-1">
+          <p className="text-[11px] text-gray-400 mt-1 truncate">
             {subSettings.subscriptionSystemEnabled ? 'Subscription gate active' : 'Free mode for all'}
           </p>
         </div>
@@ -1274,25 +1274,25 @@ export default function SuperAdminPage() {
         {/* Card 4: Face ID Security & Google Drive Status */}
         <div
           onClick={() => setActiveTab('settings')}
-          className="bg-white rounded-2xl p-4 sm:p-5 shadow-card border border-gray-100 hover:border-[#522D60]/30 transition-all cursor-pointer"
+          className="bg-white rounded-2xl p-3.5 sm:p-5 shadow-card border border-gray-100 hover:border-[#522D60]/30 transition-all cursor-pointer"
         >
-          <div className="flex justify-between items-start mb-3">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-white bg-gray-800 shadow-xs">
+          <div className="flex justify-between items-start gap-1.5 mb-3">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-white bg-gray-800 shadow-xs shrink-0">
               <ScanFace className="w-5 h-5" />
             </div>
             <span
-              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${
                 isValidResNet34Face(faceConfig)
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                   : 'bg-amber-50 text-amber-700 border-amber-200'
               }`}
             >
-              {isValidResNet34Face(faceConfig) ? 'Face ID Active' : 'Setup Face ID'}
+              {isValidResNet34Face(faceConfig) ? 'Face ID Active' : 'Setup Face'}
             </span>
           </div>
-          <h3 className="text-gray-400 text-xs font-semibold">Admin Face Recognition</h3>
+          <h3 className="text-gray-400 text-xs font-semibold truncate">Admin Face Lock</h3>
           <p className="text-sm sm:text-base font-black text-gray-900 mt-1 truncate">
-            {isValidResNet34Face(faceConfig) ? 'Neural Face Lock Ready' : 'Click to Enroll Face'}
+            {isValidResNet34Face(faceConfig) ? 'Neural Lock Ready' : 'Click to Enroll'}
           </p>
           <p className="text-[11px] text-gray-400 mt-1 truncate">
             Drive: {driveStatus === 'connected' ? 'Connected' : 'Standby'}
@@ -1300,35 +1300,35 @@ export default function SuperAdminPage() {
         </div>
       </div>
 
-      {/* ── CLEAN POS NAVIGATION TABS ── */}
-      <div className="bg-white rounded-2xl p-1.5 shadow-card border border-gray-100 flex flex-wrap items-center gap-1.5">
+      {/* ── CLEAN POS NAVIGATION TABS (2x2 GRID ON MOBILE/TABLET, ROW ON DESKTOP — NEVER SQUEEZES) ── */}
+      <div className="bg-white rounded-2xl p-1.5 shadow-card border border-gray-100 grid grid-cols-2 lg:flex lg:flex-wrap items-center gap-1.5">
         <button
           type="button"
           onClick={() => setActiveTab('accounts')}
-          className={`flex-1 sm:flex-initial px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+          className={`px-3 sm:px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap ${
             activeTab === 'accounts'
               ? 'bg-[#522D60] text-white shadow-xs'
               : 'text-gray-600 hover:bg-gray-50'
           }`}
         >
           <Store className="w-4 h-4 shrink-0" />
-          <span>Client Shops &amp; 3D Globe ({totalClients})</span>
+          <span className="truncate">Shops &amp; 3D Globe ({totalClients})</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('subscriptions')}
-          className={`flex-1 sm:flex-initial px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+          className={`px-3 sm:px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap ${
             activeTab === 'subscriptions'
               ? 'bg-[#522D60] text-white shadow-xs'
               : 'text-gray-600 hover:bg-gray-50'
           }`}
         >
           <CreditCard className="w-4 h-4 shrink-0" />
-          <span>Subscriptions</span>
+          <span className="truncate">Subscriptions</span>
           {pendingRequestsCount > 0 && (
             <span
-              className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
                 activeTab === 'subscriptions'
                   ? 'bg-white text-[#522D60]'
                   : 'bg-amber-100 text-amber-800'
@@ -1342,27 +1342,27 @@ export default function SuperAdminPage() {
         <button
           type="button"
           onClick={() => setActiveTab('settings')}
-          className={`flex-1 sm:flex-initial px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+          className={`px-3 sm:px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap ${
             activeTab === 'settings'
               ? 'bg-[#522D60] text-white shadow-xs'
               : 'text-gray-600 hover:bg-gray-50'
           }`}
         >
           <Settings className="w-4 h-4 shrink-0" />
-          <span>Settings &amp; Face Lock</span>
+          <span className="truncate">Settings &amp; Face ID</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('twa')}
-          className={`flex-1 sm:flex-initial px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+          className={`px-3 sm:px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap ${
             activeTab === 'twa'
               ? 'bg-[#522D60] text-white shadow-xs'
               : 'text-gray-600 hover:bg-gray-50'
           }`}
         >
           <Smartphone className="w-4 h-4 shrink-0" />
-          <span>Play Store TWA</span>
+          <span className="truncate">Play Store TWA</span>
         </button>
       </div>
 
@@ -1497,19 +1497,19 @@ export default function SuperAdminPage() {
                         </div>
                       </div>
 
-                      {/* Action Buttons */}
+                      {/* Action Buttons (2x2 Grid on Mobile, 4-Col on Tablet — Zero Squeezing) */}
                       <div onClick={(e) => e.stopPropagation()}>
                         {isOwner ? (
                           <span className="inline-block text-[11px] font-bold text-[#522D60]">
                             Super Admin Owner Account
                           </span>
                         ) : (
-                          <div className="grid grid-cols-4 gap-1.5 pt-1">
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
                             <button
                               type="button"
                               onClick={() => handleToggleFreeAccess(t)}
                               disabled={togglingSubTenantId === t.id}
-                              className="py-1.5 px-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-800 text-[11px] font-bold text-center truncate cursor-pointer"
+                              className="py-2 px-3 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold text-center whitespace-nowrap cursor-pointer"
                             >
                               {isFree ? 'Make Paid' : 'Make Free'}
                             </button>
@@ -1518,7 +1518,7 @@ export default function SuperAdminPage() {
                               type="button"
                               onClick={() => handleBackupTenant(t)}
                               disabled={backingUpId === t.id}
-                              className={`py-1.5 px-2 rounded-lg text-[11px] font-bold text-center truncate cursor-pointer border ${
+                              className={`py-2 px-3 rounded-xl text-xs font-bold text-center whitespace-nowrap cursor-pointer border ${
                                 t.autoBackupEnabled
                                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                   : 'bg-white text-[#522D60] border-gray-200'
@@ -1527,7 +1527,7 @@ export default function SuperAdminPage() {
                               {backingUpId === t.id
                                 ? 'Saving...'
                                 : t.autoBackupEnabled
-                                ? 'Synced'
+                                ? 'Auto-Synced'
                                 : 'Backup'}
                             </button>
 
@@ -1539,7 +1539,7 @@ export default function SuperAdminPage() {
                                   tenant: t,
                                 })
                               }
-                              className="py-1.5 px-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-[11px] font-bold text-center truncate cursor-pointer"
+                              className="py-2 px-3 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold text-center whitespace-nowrap cursor-pointer"
                             >
                               {t.status === 'active' ? 'Suspend' : 'Activate'}
                             </button>
@@ -1547,9 +1547,9 @@ export default function SuperAdminPage() {
                             <button
                               type="button"
                               onClick={() => setConfirmActionModal({ mode: 'delete', tenant: t })}
-                              className="py-1.5 px-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                              className="py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
                               <span>Delete</span>
                             </button>
                           </div>
@@ -2255,11 +2255,11 @@ export default function SuperAdminPage() {
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 pt-2">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2">
                   <button
                     type="button"
                     onClick={() => setFaceModalOperation('enroll')}
-                    className="flex-1 py-2.5 px-4 rounded-xl bg-[#522D60] hover:bg-[#3f224a] text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
+                    className="flex-1 py-2.5 px-4 rounded-xl bg-[#522D60] hover:bg-[#3f224a] text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer whitespace-nowrap"
                   >
                     <ScanFace className="w-4 h-4 shrink-0" />
                     <span>
@@ -2270,11 +2270,11 @@ export default function SuperAdminPage() {
                   </button>
 
                   {isValidResNet34Face(faceConfig) && (
-                    <>
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => setFaceModalOperation('verify')}
-                        className="py-2.5 px-3.5 rounded-xl bg-white hover:bg-gray-100 text-gray-800 border border-gray-200 text-xs font-bold cursor-pointer"
+                        className="flex-1 sm:flex-initial py-2.5 px-3.5 rounded-xl bg-white hover:bg-gray-100 text-gray-800 border border-gray-200 text-xs font-bold cursor-pointer whitespace-nowrap"
                       >
                         Test Face ID
                       </button>
@@ -2292,11 +2292,11 @@ export default function SuperAdminPage() {
                           toast('Face Recognition removed.', 'info');
                         }}
                         title="Remove Face Recognition"
-                        className="p-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 cursor-pointer"
+                        className="p-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 cursor-pointer shrink-0"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
-                    </>
+                    </div>
                   )}
                 </div>
               </div>
@@ -2304,7 +2304,7 @@ export default function SuperAdminPage() {
               {/* Right Box: Toggles for Require Face ID on Entry + Voice & Custom Notification Sound */}
               <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200/80 space-y-4">
                 {/* Toggle 1: Require Face Lock on Admin Login */}
-                <div className="flex items-center justify-between gap-3 pb-3 border-b border-gray-200/70">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-200/70">
                   <div>
                     <p className="text-xs font-extrabold text-gray-900">
                       Require Face ID on Admin Entry
@@ -2327,7 +2327,7 @@ export default function SuperAdminPage() {
                           : 'Face ID lock paused.'
                       );
                     }}
-                    className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border transition-all cursor-pointer shrink-0 ${
+                    className={`w-full sm:w-auto px-4 py-2 sm:py-1.5 rounded-xl text-xs font-extrabold border transition-all cursor-pointer shrink-0 ${
                       faceConfig.faceLockEnabled
                         ? 'bg-emerald-600 text-white border-emerald-600'
                         : 'bg-white text-gray-600 border-gray-200'
@@ -2338,7 +2338,7 @@ export default function SuperAdminPage() {
                 </div>
 
                 {/* Toggle 2: Voice Announcement & Custom Notification Sound */}
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <p className="text-xs font-extrabold text-gray-900">
                       Voice &amp; Notification Sound
@@ -2347,7 +2347,7 @@ export default function SuperAdminPage() {
                       Plays your custom notification chime and male voice for Access Granted / Access Denied.
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => {
@@ -2359,7 +2359,7 @@ export default function SuperAdminPage() {
                           subtitle: 'Voice & notification sound preview.',
                         });
                       }}
-                      className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-gray-100 text-[#522D60] border border-gray-200 text-[11px] font-bold cursor-pointer"
+                      className="flex-1 sm:flex-initial px-3 py-2 sm:py-1.5 rounded-xl bg-white hover:bg-gray-100 text-[#522D60] border border-gray-200 text-xs font-bold cursor-pointer whitespace-nowrap"
                     >
                       Test Sound
                     </button>
@@ -2373,7 +2373,7 @@ export default function SuperAdminPage() {
                           voiceAndSoundEnabled: next,
                         });
                       }}
-                      className={`p-2 rounded-xl border transition-colors cursor-pointer ${
+                      className={`p-2 rounded-xl border transition-colors cursor-pointer shrink-0 ${
                         faceConfig.voiceAndSoundEnabled
                           ? 'bg-[#FAF5FC] text-[#522D60] border-[#522D60]/20'
                           : 'bg-white text-gray-400 border-gray-200'
