@@ -845,80 +845,55 @@ export default function SupplierLedgerPage() {
       </div>
 
       {/* NEW TRANSACTION MODAL */}
-      <AnimatePresence>
-        {txModalType && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/40 z-40 backdrop-blur-sm"
-              onClick={() => setTxModalType(null)}
+      <Modal
+        isOpen={!!txModalType}
+        onClose={() => setTxModalType(null)}
+        title={txModalType === 'purchase' ? 'Add Credit Purchase' : 'Record Payment Given'}
+        size="md"
+      >
+        <form onSubmit={handleTransaction} className="space-y-4">
+          <Input
+            label="Amount (Rs.)"
+            type="number"
+            required
+            min="1"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
+          <Input
+            label="Date"
+            type="date"
+            required
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+          <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1 ml-1">
+              Description (Optional)
+            </label>
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={2}
+              placeholder={
+                txModalType === 'purchase'
+                  ? 'e.g. Purchased mobile stock'
+                  : 'e.g. Paid cash / bank transfer'
+              }
+              className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 outline-none focus:border-forest resize-none"
             />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-0 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 z-50 w-full sm:max-w-md bg-white sm:rounded-2xl shadow-2xl flex flex-col"
-            >
-              <div className="flex items-center justify-between p-4 border-b border-gray-100">
-                <h3 className="text-lg font-bold text-gray-900">
-                  {txModalType === 'purchase'
-                    ? 'Add Credit Purchase'
-                    : 'Record Payment Given'}
-                </h3>
-                <button onClick={() => setTxModalType(null)}>
-                  <X className="w-5 h-5 text-gray-500" />
-                </button>
-              </div>
-              <div className="p-6">
-                <form onSubmit={handleTransaction} className="space-y-4">
-                  <Input
-                    label="Amount (Rs.)"
-                    type="number"
-                    required
-                    min="1"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                  />
-                  <Input
-                    label="Date"
-                    type="date"
-                    required
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                  />
-                  <div>
-                    <label className="block text-xs font-medium text-gray-500 mb-1 ml-1">
-                      Description (Optional)
-                    </label>
-                    <textarea
-                      value={description}
-                      onChange={(e) => setDescription(e.target.value)}
-                      rows={2}
-                      placeholder={
-                        txModalType === 'purchase'
-                          ? 'e.g. Purchased mobile stock'
-                          : 'e.g. Paid cash / bank transfer'
-                      }
-                      className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 outline-none focus:border-forest resize-none"
-                    />
-                  </div>
-                  <Button
-                    type="submit"
-                    className="w-full"
-                    variant={txModalType === 'purchase' ? 'danger' : 'primary'}
-                    isLoading={isAddingTx}
-                    disabled={isAddingTx}
-                  >
-                    Save Transaction
-                  </Button>
-                </form>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+          </div>
+          <Button
+            type="submit"
+            className="w-full"
+            variant={txModalType === 'purchase' ? 'danger' : 'primary'}
+            isLoading={isAddingTx}
+            disabled={isAddingTx}
+          >
+            Save Transaction
+          </Button>
+        </form>
+      </Modal>
 
       {/* EDIT TRANSACTION MODAL */}
       <Modal

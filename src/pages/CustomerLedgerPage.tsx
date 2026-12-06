@@ -1108,126 +1108,103 @@ export default function CustomerLedgerPage() {
       </div>
 
       {/* NEW TRANSACTION MODAL */}
-      <AnimatePresence>
-        {txModalType && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/40 z-40 backdrop-blur-sm"
-              onClick={() => setTxModalType(null)}
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-0 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 z-50 w-full sm:max-w-md bg-white sm:rounded-2xl shadow-2xl flex flex-col max-h-[92vh] overflow-y-auto"
-            >
-              <div className="flex items-center justify-between p-4 border-b border-gray-100">
-                <h3 className="text-lg font-bold text-gray-900">
-                  {txModalType === 'udhar' ? 'Record Credit Given' : 'Record Payment Received'}
-                </h3>
-                <button onClick={() => setTxModalType(null)} className="cursor-pointer">
-                  <X className="w-5 h-5 text-gray-500" />
-                </button>
-              </div>
-              <div className="p-6">
-                <form onSubmit={handleTransaction} className="space-y-4">
-                  <Input
-                    label="Amount (Rs.)"
-                    type="number"
-                    required
-                    min="1"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                  />
-                  <Input
-                    label="Date"
-                    type="date"
-                    required
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                  />
+      <Modal
+        isOpen={!!txModalType}
+        onClose={() => setTxModalType(null)}
+        title={txModalType === 'udhar' ? 'Record Credit Given' : 'Record Payment Received'}
+        size="md"
+      >
+        <form onSubmit={handleTransaction} className="space-y-4">
+          <Input
+            label="Amount (Rs.)"
+            type="number"
+            required
+            min="1"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
+          <Input
+            label="Date"
+            type="date"
+            required
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
 
-                  {/* Optional Promise / Due Date with Quick Presets (Only for Udhar) */}
-                  {txModalType === 'udhar' && (
-                    <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-200 space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <label className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
-                          <Calendar className="w-3.5 h-3.5 text-[#522D60]" />
-                          <span>Promise / Due Date (Optional)</span>
-                        </label>
-                        {dueDate && (
-                          <button
-                            type="button"
-                            onClick={() => setDueDate('')}
-                            className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
-                          >
-                            Clear
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="grid grid-cols-5 gap-1.5">
-                        {[
-                          { id: 'tomorrow', label: 'Tomorrow' },
-                          { id: '3d', label: '+3 Days' },
-                          { id: '7d', label: '+7 Days' },
-                          { id: '15d', label: '+15 Days' },
-                          { id: '1m', label: '+1 Month' },
-                        ].map((p) => (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() => applyQuickDueDatePreset(p.id as any, setDueDate)}
-                            className="py-1.5 px-1 rounded-lg text-[11px] font-bold bg-white hover:bg-[#FAF5FC] text-gray-700 hover:text-[#522D60] border border-gray-200 hover:border-[#522D60]/30 transition-colors cursor-pointer"
-                          >
-                            {p.label}
-                          </button>
-                        ))}
-                      </div>
-
-                      <input
-                        type="date"
-                        value={dueDate}
-                        onChange={(e) => setDueDate(e.target.value)}
-                        className="w-full h-[40px] rounded-xl border border-gray-200 bg-white px-3 text-xs font-medium text-gray-900 outline-none focus:border-[#522D60]"
-                      />
-                    </div>
-                  )}
-
-                  <div>
-                    <label className="block text-xs font-medium text-gray-500 mb-1 ml-1">
-                      Description (Optional)
-                    </label>
-                    <textarea
-                      value={description}
-                      onChange={(e) => setDescription(e.target.value)}
-                      rows={2}
-                      placeholder={
-                        txModalType === 'udhar'
-                          ? 'e.g. Mobile balance / credit note'
-                          : 'e.g. Cash / Easypaisa payment received'
-                      }
-                      className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-[#522D60] resize-none"
-                    />
-                  </div>
-                  <Button
-                    type="submit"
-                    className="w-full"
-                    variant={txModalType === 'udhar' ? 'danger' : 'primary'}
-                    isLoading={isAddingTx}
-                    disabled={isAddingTx}
+          {/* Optional Promise / Due Date with Quick Presets (Only for Udhar) */}
+          {txModalType === 'udhar' && (
+            <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-200 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-[#522D60]" />
+                  <span>Promise / Due Date (Optional)</span>
+                </label>
+                {dueDate && (
+                  <button
+                    type="button"
+                    onClick={() => setDueDate('')}
+                    className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
                   >
-                    Save Transaction
-                  </Button>
-                </form>
+                    Clear
+                  </button>
+                )}
               </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+
+              <div className="grid grid-cols-5 gap-1.5">
+                {[
+                  { id: 'tomorrow', label: 'Tomorrow' },
+                  { id: '3d', label: '+3 Days' },
+                  { id: '7d', label: '+7 Days' },
+                  { id: '15d', label: '+15 Days' },
+                  { id: '1m', label: '+1 Month' },
+                ].map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => applyQuickDueDatePreset(p.id as any, setDueDate)}
+                    className="py-1.5 px-1 rounded-lg text-[11px] font-bold bg-white hover:bg-[#FAF5FC] text-gray-700 hover:text-[#522D60] border border-gray-200 hover:border-[#522D60]/30 transition-colors cursor-pointer"
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+
+              <input
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className="w-full h-[40px] rounded-xl border border-gray-200 bg-white px-3 text-xs font-medium text-gray-900 outline-none focus:border-[#522D60]"
+              />
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1 ml-1">
+              Description (Optional)
+            </label>
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={2}
+              placeholder={
+                txModalType === 'udhar'
+                  ? 'e.g. Mobile balance / credit note'
+                  : 'e.g. Cash / Easypaisa payment received'
+              }
+              className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-[#522D60] resize-none"
+            />
+          </div>
+          <Button
+            type="submit"
+            className="w-full"
+            variant={txModalType === 'udhar' ? 'danger' : 'primary'}
+            isLoading={isAddingTx}
+            disabled={isAddingTx}
+          >
+            Save Transaction
+          </Button>
+        </form>
+      </Modal>
 
       {/* EDIT TRANSACTION MODAL */}
       <Modal

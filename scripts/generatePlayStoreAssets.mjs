@@ -11,7 +11,7 @@ if (!fs.existsSync(OUT_DIR)) {
 const logo512Path = path.resolve('public/pwa-512x512.png');
 const iconOutPath = path.join(OUT_DIR, '1-app-icon-512x512.png');
 await sharp(logo512Path)
-  .resize(512, 512, { fit: 'contain', background: { r: 255, g: 255, b: 255, alpha: 1 } })
+  .resize(512, 512, { fit: 'cover', background: { r: 82, g: 45, b: 96, alpha: 1 } })
   .png()
   .toFile(iconOutPath);
 

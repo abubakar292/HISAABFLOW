@@ -611,55 +611,40 @@ export default function KhataPage() {
       </div>
 
       {/* ADD CUSTOMER MODAL */}
-      <AnimatePresence>
-        {showAddCustomer && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/40 z-40 backdrop-blur-sm"
-              onClick={() => setShowAddCustomer(false)}
+      <Modal
+        isOpen={showAddCustomer}
+        onClose={() => setShowAddCustomer(false)}
+        title="Add Customer"
+        size="md"
+      >
+        <form onSubmit={handleAddCustomer} className="space-y-4">
+          <Input label="Name" required value={name} onChange={e => setName(e.target.value)} />
+          <Input label="Phone" value={phone} onChange={e => setPhone(e.target.value)} />
+          <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1 ml-1">Type</label>
+            <Select
+              value={type}
+              onChange={e => setType(e.target.value as any)}
+              options={[
+                { value: 'receivable', label: 'Receivable (Will give you)' },
+                { value: 'payable', label: 'Payable (You owe them)' },
+              ]}
             />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-0 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 z-50 w-full sm:max-w-md bg-white sm:rounded-2xl shadow-2xl flex flex-col"
-            >
-              <div className="flex items-center justify-between p-4 border-b border-gray-100">
-                <h3 className="text-lg font-bold">Add Customer</h3>
-                <button onClick={() => setShowAddCustomer(false)}><X className="w-5 h-5 text-gray-500" /></button>
-              </div>
-              <div className="p-6">
-                <form onSubmit={handleAddCustomer} className="space-y-4">
-                  <Input label="Name" required value={name} onChange={e => setName(e.target.value)} />
-                  <Input label="Phone" value={phone} onChange={e => setPhone(e.target.value)} />
-                  <div>
-                    <label className="block text-xs font-medium text-gray-500 mb-1 ml-1">Type</label>
-                    <Select
-                      value={type}
-                      onChange={e => setType(e.target.value as any)}
-                      options={[
-                        { value: 'receivable', label: 'Receivable (Will give you)' },
-                        { value: 'payable', label: 'Payable (You owe them)' },
-                      ]}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-500 mb-1 ml-1">Notes (Optional)</label>
-                    <textarea
-                      value={notes}
-                      onChange={e => setNotes(e.target.value)}
-                      rows={2}
-                      className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 outline-none focus:border-forest resize-none"
-                    />
-                  </div>
-                  <Button type="submit" className="w-full" isLoading={isAddingCustomer} disabled={isAddingCustomer}>Save Customer</Button>
-                </form>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1 ml-1">Notes (Optional)</label>
+            <textarea
+              value={notes}
+              onChange={e => setNotes(e.target.value)}
+              rows={2}
+              className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 outline-none focus:border-forest resize-none"
+            />
+          </div>
+          <Button type="submit" className="w-full" isLoading={isAddingCustomer} disabled={isAddingCustomer}>
+            Save Customer
+          </Button>
+        </form>
+      </Modal>
 
       {/* EDIT CUSTOMER MODAL */}
       <Modal isOpen={!!customerToEdit} onClose={() => setCustomerToEdit(null)} title="Edit Customer" size="md">

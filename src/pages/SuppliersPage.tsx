@@ -535,66 +535,45 @@ export default function SuppliersPage() {
       </div>
 
       {/* ADD SUPPLIER MODAL */}
-      <AnimatePresence>
-        {showAddSupplier && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/40 z-40 backdrop-blur-sm"
-              onClick={() => setShowAddSupplier(false)}
+      <Modal
+        isOpen={showAddSupplier}
+        onClose={() => setShowAddSupplier(false)}
+        title="Add Supplier"
+        size="md"
+      >
+        <form onSubmit={handleAddSupplier} className="space-y-4">
+          <Input
+            label="Supplier Name"
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <Input
+            label="Phone Number (Optional)"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+          />
+          <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1 ml-1">
+              Notes (Optional)
+            </label>
+            <textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              rows={2}
+              className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 outline-none focus:border-forest resize-none"
             />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-0 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 z-50 w-full sm:max-w-md bg-white sm:rounded-2xl shadow-2xl flex flex-col"
-            >
-              <div className="flex items-center justify-between p-4 border-b border-gray-100">
-                <h3 className="text-lg font-bold">Add Supplier</h3>
-                <button onClick={() => setShowAddSupplier(false)}>
-                  <X className="w-5 h-5 text-gray-500" />
-                </button>
-              </div>
-              <div className="p-6">
-                <form onSubmit={handleAddSupplier} className="space-y-4">
-                  <Input
-                    label="Supplier Name"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                  />
-                  <Input
-                    label="Phone Number (Optional)"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                  />
-                  <div>
-                    <label className="block text-xs font-medium text-gray-500 mb-1 ml-1">
-                      Notes (Optional)
-                    </label>
-                    <textarea
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      rows={2}
-                      className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 outline-none focus:border-forest resize-none"
-                    />
-                  </div>
-                  <Button
-                    type="submit"
-                    className="w-full"
-                    isLoading={isAdding}
-                    disabled={isAdding}
-                  >
-                    Save Supplier
-                  </Button>
-                </form>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+          </div>
+          <Button
+            type="submit"
+            className="w-full"
+            isLoading={isAdding}
+            disabled={isAdding}
+          >
+            Save Supplier
+          </Button>
+        </form>
+      </Modal>
 
       {/* EDIT SUPPLIER MODAL */}
       <Modal

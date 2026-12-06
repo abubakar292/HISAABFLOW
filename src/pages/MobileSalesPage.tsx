@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo, useRef } from 'react';
 import { collection, query, orderBy, onSnapshot, doc, writeBatch, getDoc, getDocs, where, increment, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { Button } from '../components/ui/Button';
+import { Modal } from '../components/ui/Modal';
 import { SearchBar } from '../components/ui/SearchBar';
 import { Badge } from '../components/ui/Badge';
 import { Select } from '../components/ui/Select';
@@ -947,49 +948,57 @@ export default function MobileSalesPage() {
       </div>
 
       {/* RETURN CONFIRMATION MODAL */}
-      <AnimatePresence>
+      <Modal
+        isOpen={!!saleToReturn}
+        onClose={() => !isReturning && setSaleToReturn(null)}
+        title="Return Mobile Sale"
+        size="md"
+      >
         {saleToReturn && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setSaleToReturn(null)}
-              className="fixed inset-0 bg-black/50 z-40 backdrop-blur-xs"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-0 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 z-50 w-full sm:max-w-md bg-white sm:rounded-2xl shadow-2xl flex flex-col p-6 text-center"
-            >
-              <div className="w-12 h-12 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-4">
-                <AlertCircle className="w-6 h-6" />
+          <div className="text-center">
+            <div className="w-12 h-12 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-4">
+              <AlertCircle className="w-6 h-6" />
+            </div>
+            <h3 className="text-lg font-bold text-gray-900 mb-1">Return Mobile Sale?</h3>
+            <p className="text-sm text-gray-500 mb-4">
+              Are you sure you want to mark this sale for{' '}
+              <strong className="text-gray-800">{saleToReturn.itemName}</strong> (Rs.{' '}
+              {(saleToReturn.sellPrice || 0).toLocaleString()}) as returned?
+            </p>
+            <div className="bg-slate-50 rounded-xl p-3 mb-6 text-xs text-left text-slate-600 space-y-1">
+              <div>• Mobile inventory stock will be restored by +1 in real-time.</div>
+              <div>
+                • Sale status will be marked as <strong className="text-rose-600">Returned</strong>.
               </div>
-              <h3 className="text-lg font-bold text-gray-900 mb-1">Return Mobile Sale?</h3>
-              <p className="text-sm text-gray-500 mb-4">
-                Are you sure you want to mark this sale for <strong className="text-gray-800">{saleToReturn.itemName}</strong> (Rs. {(saleToReturn.sellPrice || 0).toLocaleString()}) as returned?
-              </p>
-              <div className="bg-slate-50 rounded-xl p-3 mb-6 text-xs text-left text-slate-600 space-y-1">
-                <div>• Mobile inventory stock will be restored by +1 in real-time.</div>
-                <div>• Sale status will be marked as <strong className="text-rose-600">Returned</strong>.</div>
-                <div>• Profit and sales amount will be automatically undone from Dashboard and Sales overview.</div>
-                {saleToReturn.paymentMethod === 'Udhar' && (
-                  <div>• Khata Udhar balance will be reversed for this customer.</div>
-                )}
+              <div>
+                • Profit and sales amount will be automatically undone from Dashboard and Sales overview.
               </div>
-              <div className="flex gap-3">
-                <Button variant="secondary" className="flex-1" disabled={isReturning} onClick={() => setSaleToReturn(null)}>
-                  Cancel
-                </Button>
-                <Button variant="danger" className="flex-1" isLoading={isReturning} disabled={isReturning} onClick={handleReturn}>
-                  Confirm Return
-                </Button>
-              </div>
-            </motion.div>
-          </>
+              {saleToReturn.paymentMethod === 'Udhar' && (
+                <div>• Khata Udhar balance will be reversed for this customer.</div>
+              )}
+            </div>
+            <div className="flex gap-3">
+              <Button
+                variant="secondary"
+                className="flex-1"
+                disabled={isReturning}
+                onClick={() => setSaleToReturn(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                className="flex-1"
+                isLoading={isReturning}
+                disabled={isReturning}
+                onClick={handleReturn}
+              >
+                Confirm Return
+              </Button>
+            </div>
+          </div>
         )}
-      </AnimatePresence>
+      </Modal>
 
       {/* IN-APP PREVIEW MODAL */}
       <BillPreviewModal

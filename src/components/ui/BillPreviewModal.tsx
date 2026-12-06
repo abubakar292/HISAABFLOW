@@ -1,4 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Printer, Share2, X, Bluetooth } from 'lucide-react';
 import { useToast } from '../../contexts/ToastContext';
@@ -181,21 +182,27 @@ export function BillPreviewModal({
     success('Opening WhatsApp to share receipt');
   };
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <>
       <AnimatePresence>
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 pt-[env(safe-area-inset-top,0px)]"
+          className="fixed inset-0 z-[110] bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+          style={{
+            paddingTop: 'max(1rem, calc(env(safe-area-inset-top, 0px) + 0.75rem))',
+            paddingBottom: 'max(1rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem))',
+          }}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.98, y: 16 }}
+            initial={{ opacity: 0, scale: 0.98, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.98, y: 16 }}
+            exit={{ opacity: 0, scale: 0.98, y: 12 }}
             transition={{ duration: 0.18 }}
-            className="bg-white w-full max-w-2xl rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden max-h-[92vh] sm:max-h-[88vh] border border-slate-200"
+            className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl flex flex-col overflow-hidden max-h-[calc(100dvh-2.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] border border-slate-200"
           >
             {/* Top Brand Header */}
             <div className="px-4 py-3 sm:px-5 sm:py-3.5 bg-[#522D60] text-white flex items-center justify-between shrink-0">
@@ -315,6 +322,7 @@ export function BillPreviewModal({
           billData={billData}
         />
       )}
-    </>
+    </>,
+    document.body
   );
 }
