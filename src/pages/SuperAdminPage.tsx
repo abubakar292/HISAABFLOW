@@ -152,7 +152,7 @@ export default function SuperAdminPage() {
   const [totalDbRecords, setTotalDbRecords] = useState(0);
 
   // Navigation Tabs state
-  const [activeTab, setActiveTab] = useState<'accounts' | 'subscriptions' | 'settings' | 'twa'>('accounts');
+  const [activeTab, setActiveTab] = useState<'accounts' | 'subscriptions' | 'settings'>('accounts');
   const [subSettings, setSubSettings] = useState<SubscriptionSettings>(DEFAULT_SUBSCRIPTION_SETTINGS);
   const [savingSubSettings, setSavingSubSettings] = useState(false);
   const [subRequests, setSubRequests] = useState<SubscriptionRequest[]>([]);
@@ -201,26 +201,6 @@ export default function SuperAdminPage() {
     sessionStorage.removeItem('hf_superadmin_face_unlocked');
     setIsFaceGateLocked(true);
   };
-
-  // Play Store TWA / Digital Asset Links diagnostic state
-  const [twaPackageName, setTwaPackageName] = useState<string>('com.hisaabflow.pos');
-  const [twaCustomSha256, setTwaCustomSha256] = useState<string>('');
-  const [twaLiveStatus, setTwaLiveStatus] = useState<'checking' | 'verified' | 'error'>('checking');
-  const [twaCopiedJson, setTwaCopiedJson] = useState<boolean>(false);
-
-  useEffect(() => {
-    fetch('/.well-known/assetlinks.json', { cache: 'no-store' })
-      .then(async (res) => {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const data = await res.json();
-        if (Array.isArray(data) && data.length > 0 && data[0]?.target?.package_name) {
-          setTwaLiveStatus('verified');
-        } else {
-          setTwaLiveStatus('error');
-        }
-      })
-      .catch(() => setTwaLiveStatus('error'));
-  }, []);
 
   useEffect(() => {
     setDriveStatus('checking');
@@ -1300,8 +1280,8 @@ export default function SuperAdminPage() {
         </div>
       </div>
 
-      {/* ── CLEAN POS NAVIGATION TABS (2x2 GRID ON MOBILE/TABLET, ROW ON DESKTOP — NEVER SQUEEZES) ── */}
-      <div className="bg-white rounded-2xl p-1.5 shadow-card border border-gray-100 grid grid-cols-2 lg:flex lg:flex-wrap items-center gap-1.5">
+      {/* ── CLEAN POS NAVIGATION TABS (STACKED/GRID ON MOBILE, ROW ON TABLET/DESKTOP — NEVER SQUEEZES) ── */}
+      <div className="bg-white rounded-2xl p-1.5 shadow-card border border-gray-100 grid grid-cols-1 sm:grid-cols-3 gap-1.5">
         <button
           type="button"
           onClick={() => setActiveTab('accounts')}
@@ -1350,19 +1330,6 @@ export default function SuperAdminPage() {
         >
           <Settings className="w-4 h-4 shrink-0" />
           <span className="truncate">Settings &amp; Face ID</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('twa')}
-          className={`px-3 sm:px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap ${
-            activeTab === 'twa'
-              ? 'bg-[#522D60] text-white shadow-xs'
-              : 'text-gray-600 hover:bg-gray-50'
-          }`}
-        >
-          <Smartphone className="w-4 h-4 shrink-0" />
-          <span className="truncate">Play Store TWA</span>
         </button>
       </div>
 
@@ -2440,166 +2407,6 @@ export default function SuperAdminPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* ══════════════════════════════════════════════════════════════════════════
-          TAB 4: PLAY STORE FULLSCREEN TWA & SHA-256 VERIFIER
-         ══════════════════════════════════════════════════════════════════════════ */}
-      {activeTab === 'twa' && (
-        <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-card border border-gray-100 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#FAF5FC] border border-[#522D60]/20 flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-5 h-5 text-[#522D60]" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-base font-extrabold text-gray-900">
-                    Play Store Fullscreen TWA &amp; Address Bar Removal
-                  </h2>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                      twaLiveStatus === 'verified'
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : twaLiveStatus === 'checking'
-                        ? 'bg-amber-50 text-amber-700 border-amber-200'
-                        : 'bg-rose-50 text-rose-700 border-rose-200'
-                    }`}
-                  >
-                    {twaLiveStatus === 'verified'
-                      ? 'assetlinks.json Active'
-                      : twaLiveStatus === 'checking'
-                      ? 'Checking...'
-                      : 'Check Route'}
-                  </span>
-                </div>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  Ensures Android Chrome hides the top URL address bar and bottom navigation bar when installed from Google Play Store.
-                </p>
-              </div>
-            </div>
-
-            <a
-              href="/.well-known/assetlinks.json"
-              target="_blank"
-              rel="noreferrer"
-              className="px-3.5 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold flex items-center gap-1.5 self-start sm:self-auto shrink-0"
-            >
-              <span>Inspect Live assetlinks.json</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-          </div>
-
-          <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200/80 text-xs text-gray-700 space-y-1.5">
-            <p className="font-bold text-amber-900">
-              Why the Top Address Bar Appears After Installing from Google Play Store:
-            </p>
-            <p className="text-gray-600 leading-relaxed">
-              1. <strong>Service Worker &amp; Vercel Routing (Fixed Automatically):</strong> We updated{' '}
-              <code className="px-1.5 py-0.5 rounded bg-white border border-amber-200 text-gray-800">
-                sw.js
-              </code>{' '}
-              and{' '}
-              <code className="px-1.5 py-0.5 rounded bg-white border border-amber-200 text-gray-800">
-                vercel.json
-              </code>{' '}
-              so Android&apos;s Digital Asset Links verifier always receives raw JSON at{' '}
-              <code className="px-1.5 py-0.5 rounded bg-white border border-amber-200 text-gray-800">
-                /.well-known/assetlinks.json
-              </code>
-              .
-            </p>
-            <p className="text-gray-600 leading-relaxed">
-              2. <strong>Google Play Console App Signing Key:</strong> When you upload an{' '}
-              <code className="px-1.5 py-0.5 rounded bg-white border border-amber-200 text-gray-800">
-                .aab
-              </code>{' '}
-              to Google Play, Google Play re-signs your app with its own{' '}
-              <strong>App Signing Certificate</strong>. Copy the{' '}
-              <strong>SHA-256 certificate fingerprint</strong> from{' '}
-              <strong>Google Play Console → Test and release → Setup → App signing</strong> and paste it below if needed.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <div className="space-y-1.5">
-              <label className="font-bold text-gray-700 block">Android Package Name</label>
-              <input
-                type="text"
-                value={twaPackageName}
-                onChange={(e) => setTwaPackageName(e.target.value)}
-                placeholder="com.hisaabflow.pos"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-gray-900 font-mono text-xs focus:outline-none focus:border-[#522D60]"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="font-bold text-gray-700 block">
-                Google Play Console App Signing SHA-256 (Optional)
-              </label>
-              <input
-                type="text"
-                value={twaCustomSha256}
-                onChange={(e) => setTwaCustomSha256(e.target.value.toUpperCase())}
-                placeholder="AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:..."
-                className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-gray-900 font-mono text-xs focus:outline-none focus:border-[#522D60]"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-            <span className="text-xs text-gray-400">
-              Active SHA-256:{' '}
-              <strong className="text-gray-700 font-mono">
-                5E:08:75:67:F8:C8:5C:AA:0D:B8:00:DC:AC:AA:5A:F7:54:8A:86:97:60:55:E3:43:39:F1:5E:88:34:E4:20:C1
-              </strong>
-            </span>
-
-            <button
-              type="button"
-              onClick={() => {
-                const defaultFp =
-                  '5E:08:75:67:F8:C8:5C:AA:0D:B8:00:DC:AC:AA:5A:F7:54:8A:86:97:60:55:E3:43:39:F1:5E:88:34:E4:20:C1';
-                const cleanCustom = twaCustomSha256.trim();
-                const fingerprints =
-                  cleanCustom && cleanCustom !== defaultFp
-                    ? [defaultFp, cleanCustom]
-                    : [defaultFp];
-                const jsonPayload = JSON.stringify(
-                  [
-                    {
-                      relation: [
-                        'delegate_permission/common.handle_all_urls',
-                        'delegate_permission/common.get_login_creds',
-                      ],
-                      target: {
-                        namespace: 'android_app',
-                        package_name: twaPackageName.trim() || 'com.hisaabflow.pos',
-                        sha256_cert_fingerprints: fingerprints,
-                      },
-                    },
-                  ],
-                  null,
-                  2
-                );
-                navigator.clipboard.writeText(jsonPayload);
-                setTwaCopiedJson(true);
-                success('Updated assetlinks.json copied to clipboard!');
-                setTimeout(() => setTwaCopiedJson(false), 3000);
-              }}
-              className="px-4 py-2.5 rounded-xl bg-[#522D60] hover:bg-[#3f224a] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-            >
-              {twaCopiedJson ? (
-                <Check className="w-4 h-4" />
-              ) : (
-                <Copy className="w-4 h-4" />
-              )}
-              <span>
-                {twaCopiedJson ? 'Copied assetlinks.json' : 'Copy Updated assetlinks.json'}
-              </span>
-            </button>
           </div>
         </div>
       )}
