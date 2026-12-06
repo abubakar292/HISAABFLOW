@@ -112,15 +112,18 @@ function AppBootstrap({ children }: { children: React.ReactNode }) {
       }
     };
 
-    window.addEventListener('pointerdown', engageAndroidImmersiveFullscreen, { passive: true });
-    window.addEventListener('touchstart', engageAndroidImmersiveFullscreen, { passive: true });
+    // In Android Chrome, requestFullscreen requires transient user activation which is only granted on click/touchend/pointerup (not touchstart/pointerdown)
+    window.addEventListener('click', engageAndroidImmersiveFullscreen);
+    window.addEventListener('touchend', engageAndroidImmersiveFullscreen);
+    window.addEventListener('pointerup', engageAndroidImmersiveFullscreen);
 
     return () => {
       clearTimeout(spinTimer);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
-      window.removeEventListener('pointerdown', engageAndroidImmersiveFullscreen);
-      window.removeEventListener('touchstart', engageAndroidImmersiveFullscreen);
+      window.removeEventListener('click', engageAndroidImmersiveFullscreen);
+      window.removeEventListener('touchend', engageAndroidImmersiveFullscreen);
+      window.removeEventListener('pointerup', engageAndroidImmersiveFullscreen);
     };
   }, []);
 
