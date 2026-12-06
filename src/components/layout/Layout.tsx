@@ -30,7 +30,7 @@ export default function Layout() {
   // Dedicated full-width layout for Master Super Admin portal (clean POS surface)
   if (isSuperAdminRoute) {
     return (
-      <div className="flex h-screen overflow-hidden bg-surface-2 antialiased selection:bg-[#522D60] selection:text-white">
+      <div className="flex h-[100dvh] overflow-hidden bg-surface-2 antialiased selection:bg-[#522D60] selection:text-white">
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
           <Navbar showMenuButton={false} />
           <main className="flex-1 overflow-y-auto overflow-x-hidden">

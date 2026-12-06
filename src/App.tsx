@@ -87,10 +87,40 @@ function AppBootstrap({ children }: { children: React.ReactNode }) {
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
 
+    // Hide the Android TWA bottom purple navigation bar stripe (full-screen immersive mode)
+    const engageAndroidImmersiveFullscreen = () => {
+      try {
+        const isAndroid = /Android/i.test(navigator.userAgent);
+        const isTwaOrStandalone =
+          document.referrer.includes('android-app://') ||
+          window.matchMedia('(display-mode: standalone)').matches ||
+          window.matchMedia('(display-mode: fullscreen)').matches;
+
+        if (!isAndroid && !isTwaOrStandalone) return;
+        if (document.fullscreenElement) return;
+
+        const docEl = document.documentElement as HTMLElement & {
+          webkitRequestFullscreen?: (options?: FullscreenOptions) => Promise<void>;
+        };
+        if (typeof docEl.requestFullscreen === 'function') {
+          docEl.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+        } else if (typeof docEl.webkitRequestFullscreen === 'function') {
+          docEl.webkitRequestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+        }
+      } catch {
+        // Ignore if blocked by browser policy
+      }
+    };
+
+    window.addEventListener('pointerdown', engageAndroidImmersiveFullscreen, { passive: true });
+    window.addEventListener('touchstart', engageAndroidImmersiveFullscreen, { passive: true });
+
     return () => {
       clearTimeout(spinTimer);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('pointerdown', engageAndroidImmersiveFullscreen);
+      window.removeEventListener('touchstart', engageAndroidImmersiveFullscreen);
     };
   }, []);
 
