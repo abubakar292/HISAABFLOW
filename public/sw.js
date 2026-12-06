@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hisaabflow-pos-v3';
+const CACHE_NAME = 'hisaabflow-pos-v4';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
