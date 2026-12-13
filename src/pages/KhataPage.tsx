@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { collection, query, getDocs, addDoc, doc, updateDoc, deleteDoc, serverTimestamp, where, writeBatch, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { isCollectionSyncedFromRemote } from '../lib/supabaseDb';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TrendingDown, TrendingUp, Search, Plus, ChevronRight, X, Edit2, Trash2, AlertTriangle, MessageCircle, Calendar, Clock } from 'lucide-react';
@@ -91,7 +92,13 @@ export default function KhataPage() {
     const reconcileBalances = async () => {
       try {
         const txSnap = await getDocs(collection(db, 'khataTransactions'));
-        if (cancelled) return;
+        if (
+          cancelled ||
+          !isCollectionSyncedFromRemote('khata') ||
+          !isCollectionSyncedFromRemote('khataTransactions')
+        ) {
+          return;
+        }
 
         const txsByKhataId = new Map<string, any[]>();
         txSnap.forEach((d) => {

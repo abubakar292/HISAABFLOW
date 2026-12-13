@@ -50,21 +50,86 @@ export function getFirestore(_app?: any) {
 }
 
 // ---------------------------------------------------------------------------
-// Real-Time Cross-Device Sync + In-Memory + Supabase Storage Engine
+// Real-Time Cross-Device Sync + Durable Local Queue + Supabase Storage Engine
 // ---------------------------------------------------------------------------
 
 const CLIENT_INSTANCE_ID = `inst_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 
+const SHOP_DATA_COLLECTIONS = new Set([
+  'mobiles',
+  'sales',
+  'bills',
+  'expenses',
+  'khata',
+  'khataTransactions',
+  'suppliers',
+  'supplierTransactions',
+  'imeiClaims',
+]);
+
+const ALL_KNOWN_COLLECTIONS = [
+  'users',
+  'shops',
+  'mobiles',
+  'sales',
+  'bills',
+  'expenses',
+  'khata',
+  'khataTransactions',
+  'suppliers',
+  'supplierTransactions',
+  'imeiClaims',
+  'purchases',
+  'backups',
+];
+
+interface DirtyOp {
+  mode: 'set' | 'merge';
+  data: Record<string, any>;
+  patch?: Record<string, any>;
+  opSeq: number;
+  ts: number;
+}
+
+interface DeletedOp {
+  opSeq: number;
+  ts: number;
+  email?: string;
+}
+
+interface RecentBroadcastOp {
+  type: 'upsert' | 'delete';
+  data?: Record<string, any>;
+  ts: number;
+}
+
+type RemoteFetchResult =
+  | { status: 'ok'; data: Record<string, Record<string, any>> }
+  | { status: 'not_found'; data: Record<string, Record<string, any>> }
+  | { status: 'error' };
+
 const memoryStore = new Map<string, Map<string, Record<string, any>>>();
-const loadedCollections = new Set<string>();
+const syncedFromRemoteCollections = new Set<string>();
+const lastKnownRemoteDocCount = new Map<string, number>();
 const loadingPromises = new Map<string, Promise<Map<string, Record<string, any>>>>();
 const listeners = new Map<string, Set<() => void>>();
 const pgTableStatus = new Map<string, boolean>();
 
-// Track local unsaved mutations per collection so remote merges never overwrite in-flight local edits
-const dirtyDocs = new Map<string, Map<string, Record<string, any>>>();
-const deletedDocIds = new Map<string, Set<string>>();
+// Durable local unsaved mutations per collection (mirrored to localStorage so reloads/offline NEVER lose entries)
+const dirtyDocs = new Map<string, Map<string, DirtyOp>>();
+const deletedDocIds = new Map<string, Map<string, DeletedOp>>();
+const recentBroadcastOps = new Map<string, Map<string, RecentBroadcastOp>>();
 const lastRemoteJsonHash = new Map<string, string>();
+
+// Per-collection serialized persistence state
+let globalOpSeq = 0;
+const persistDirtyVersion = new Map<string, number>();
+const persistSyncedVersion = new Map<string, number>();
+const persistInFlight = new Map<string, Promise<boolean>>();
+const persistingCollections = new Set<string>();
+const lastLocalMutationAt = new Map<string, number>();
+const lastSuccessfulPersistAt = new Map<string, number>();
+const pendingPersistTimers = new Map<string, any>();
 
 // Account termination callbacks (for instant real-time kick-out on delete/suspend)
 type AccountTerminationPayload = {
@@ -84,56 +149,265 @@ export function onAccountTerminated(
   };
 }
 
-function getDirtyMap(colName: string): Map<string, Record<string, any>> {
+export function isCollectionSyncedFromRemote(colName: string): boolean {
+  return syncedFromRemoteCollections.has(colName);
+}
+
+function nextOpSeq(): number {
+  globalOpSeq += 1;
+  return globalOpSeq;
+}
+
+function getDirtyMap(colName: string): Map<string, DirtyOp> {
   if (!dirtyDocs.has(colName)) {
     dirtyDocs.set(colName, new Map());
   }
   return dirtyDocs.get(colName)!;
 }
 
-function getDeletedSet(colName: string): Set<string> {
+function getDeletedMap(colName: string): Map<string, DeletedOp> {
   if (!deletedDocIds.has(colName)) {
-    deletedDocIds.set(colName, new Set());
+    deletedDocIds.set(colName, new Map());
   }
   return deletedDocIds.get(colName)!;
 }
 
-function markDocDirty(colName: string, docId: string, data: Record<string, any>) {
-  getDirtyMap(colName).set(docId, { ...data });
-  getDeletedSet(colName).delete(docId);
-  recordLocalMutation(colName);
-}
-
-function markDocDeleted(colName: string, docId: string) {
-  getDirtyMap(colName).delete(docId);
-  getDeletedSet(colName).add(docId);
-  recordLocalMutation(colName);
+function getRecentBroadcastMap(colName: string): Map<string, RecentBroadcastOp> {
+  if (!recentBroadcastOps.has(colName)) {
+    recentBroadcastOps.set(colName, new Map());
+  }
+  return recentBroadcastOps.get(colName)!;
 }
 
 function getLocalCacheKey(colName: string): string {
   return `sb_col_cache_v1_${colName}`;
 }
 
+function getPendingOpsKey(colName: string): string {
+  return `sb_pending_ops_v2_${colName}`;
+}
+
+const PENDING_COLS_INDEX_KEY = 'sb_pending_cols_v2';
+
+function savePendingOpsToStorage(colName: string) {
+  if (typeof window === 'undefined') return;
+  try {
+    const dirty = getDirtyMap(colName);
+    const deleted = getDeletedMap(colName);
+
+    let indexSet = new Set<string>();
+    try {
+      const rawIdx = localStorage.getItem(PENDING_COLS_INDEX_KEY);
+      if (rawIdx) {
+        const arr = JSON.parse(rawIdx);
+        if (Array.isArray(arr)) indexSet = new Set(arr);
+      }
+    } catch {
+      // ignore
+    }
+
+    if (dirty.size === 0 && deleted.size === 0) {
+      localStorage.removeItem(getPendingOpsKey(colName));
+      indexSet.delete(colName);
+    } else {
+      const dirtyObj: Record<string, any> = {};
+      for (const [docId, op] of dirty.entries()) {
+        dirtyObj[docId] = {
+          mode: op.mode,
+          data: serializeDates(op.data),
+          patch: op.patch ? serializeDates(op.patch) : undefined,
+          opSeq: op.opSeq,
+          ts: op.ts,
+        };
+      }
+      const deletedObj: Record<string, DeletedOp> = {};
+      for (const [docId, op] of deleted.entries()) {
+        deletedObj[docId] = { ...op };
+      }
+      localStorage.setItem(
+        getPendingOpsKey(colName),
+        JSON.stringify({ dirty: dirtyObj, deleted: deletedObj })
+      );
+      indexSet.add(colName);
+    }
+
+    if (indexSet.size === 0) {
+      localStorage.removeItem(PENDING_COLS_INDEX_KEY);
+    } else {
+      localStorage.setItem(PENDING_COLS_INDEX_KEY, JSON.stringify(Array.from(indexSet)));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function restorePendingOpsFromStorage() {
+  if (typeof window === 'undefined') return;
+  try {
+    const colsToCheck = new Set<string>(ALL_KNOWN_COLLECTIONS);
+    const rawIdx = localStorage.getItem(PENDING_COLS_INDEX_KEY);
+    if (rawIdx) {
+      try {
+        const arr = JSON.parse(rawIdx);
+        if (Array.isArray(arr)) {
+          for (const c of arr) colsToCheck.add(String(c));
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    for (const colName of colsToCheck) {
+      const raw = localStorage.getItem(getPendingOpsKey(colName));
+      if (!raw) continue;
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') continue;
+
+        const dirty = getDirtyMap(colName);
+        const deleted = getDeletedMap(colName);
+        const map = getCollectionMapSync(colName);
+        let restoredAny = false;
+
+        if (parsed.dirty && typeof parsed.dirty === 'object') {
+          for (const [docId, rawOp] of Object.entries(parsed.dirty)) {
+            const op = rawOp as any;
+            if (!op || !op.data) continue;
+            const revivedData = reviveDates(op.data);
+            const revivedPatch = op.patch ? reviveDates(op.patch) : undefined;
+            const seq = nextOpSeq();
+            dirty.set(docId, {
+              mode: op.mode === 'merge' ? 'merge' : 'set',
+              data: revivedData,
+              patch: revivedPatch,
+              opSeq: seq,
+              ts: Number(op.ts) || Date.now(),
+            });
+            deleted.delete(docId);
+            map.set(docId, revivedData);
+            restoredAny = true;
+          }
+        }
+
+        if (parsed.deleted && typeof parsed.deleted === 'object') {
+          for (const [docId, rawOp] of Object.entries(parsed.deleted)) {
+            const op = rawOp as any;
+            if (dirty.has(docId)) continue;
+            const seq = nextOpSeq();
+            deleted.set(docId, {
+              opSeq: seq,
+              ts: Number(op?.ts) || Date.now(),
+              email: op?.email,
+            });
+            map.delete(docId);
+            restoredAny = true;
+          }
+        }
+
+        if (restoredAny) {
+          bumpDirtyVersion(colName);
+          saveLocalCache(colName, map);
+        }
+      } catch {
+        // ignore malformed entry
+      }
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function bumpDirtyVersion(colName: string): number {
+  const next = (persistDirtyVersion.get(colName) || 0) + 1;
+  persistDirtyVersion.set(colName, next);
+  return next;
+}
+
+function extractEmailFromDoc(docData: Record<string, any> | undefined): string {
+  if (!docData) return '';
+  const email = String(docData.userEmail || docData.ownerEmail || docData.email || '')
+    .toLowerCase()
+    .trim();
+  return email.includes('@') ? email : '';
+}
+
+function recordLocalMutation(colName: string) {
+  lastLocalMutationAt.set(colName, Date.now());
+}
+
+function markDocDirty(
+  colName: string,
+  docId: string,
+  fullData: Record<string, any>,
+  mode: 'set' | 'merge',
+  resolvedPatch?: Record<string, any>
+): number {
+  const dirty = getDirtyMap(colName);
+  const deleted = getDeletedMap(colName);
+  const existingDirty = dirty.get(docId);
+  const seq = nextOpSeq();
+  const now = Date.now();
+
+  if (mode === 'set' || !resolvedPatch) {
+    dirty.set(docId, {
+      mode: 'set',
+      data: { ...fullData },
+      opSeq: seq,
+      ts: now,
+    });
+  } else if (existingDirty && existingDirty.mode === 'set') {
+    dirty.set(docId, {
+      mode: 'set',
+      data: { ...existingDirty.data, ...resolvedPatch },
+      opSeq: seq,
+      ts: now,
+    });
+  } else {
+    const mergedPatch = {
+      ...(existingDirty?.patch || {}),
+      ...resolvedPatch,
+    };
+    dirty.set(docId, {
+      mode: 'merge',
+      data: { ...fullData },
+      patch: mergedPatch,
+      opSeq: seq,
+      ts: now,
+    });
+  }
+
+  deleted.delete(docId);
+  recordLocalMutation(colName);
+  const ver = bumpDirtyVersion(colName);
+  savePendingOpsToStorage(colName);
+  return ver;
+}
+
+function markDocDeleted(colName: string, docId: string, previousDoc?: Record<string, any>): number {
+  const dirty = getDirtyMap(colName);
+  const deleted = getDeletedMap(colName);
+  const prevEmail = extractEmailFromDoc(previousDoc || dirty.get(docId)?.data);
+
+  dirty.delete(docId);
+  deleted.set(docId, {
+    opSeq: nextOpSeq(),
+    ts: Date.now(),
+    email: prevEmail || undefined,
+  });
+
+  recordLocalMutation(colName);
+  const ver = bumpDirtyVersion(colName);
+  savePendingOpsToStorage(colName);
+  return ver;
+}
+
 export function clearAllLocalDbCaches() {
   try {
-    const cols = [
-      'users',
-      'shops',
-      'mobiles',
-      'sales',
-      'bills',
-      'expenses',
-      'khata',
-      'khataTransactions',
-      'suppliers',
-      'supplierTransactions',
-      'imeiClaims',
-      'purchases',
-      'backups',
-    ];
-    for (const c of cols) {
+    for (const c of ALL_KNOWN_COLLECTIONS) {
       localStorage.removeItem(getLocalCacheKey(c));
+      localStorage.removeItem(getPendingOpsKey(c));
     }
+    localStorage.removeItem(PENDING_COLS_INDEX_KEY);
   } catch {
     // ignore
   }
@@ -216,13 +490,25 @@ function reviveDates(val: any): any {
   return out;
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isStorageNotFoundMessage(text: string): boolean {
+  const lower = (text || '').toLowerCase();
+  return (
+    lower.includes('not_found') ||
+    lower.includes('not found') ||
+    lower.includes('no such key') ||
+    lower.includes('"statuscode":"404"')
+  );
+}
+
 // ---------------------------------------------------------------------------
-// Cache-Busted Remote Storage Fetch (Prevents Stale Browser/CDN Responses)
+// Cache-Busted Remote Storage Fetch & Verified Upload (With Automatic Retries)
 // ---------------------------------------------------------------------------
 
-async function downloadRemoteCollectionJson(
-  colName: string
-): Promise<Record<string, Record<string, any>> | null> {
+async function downloadRemoteCollectionJsonOnce(colName: string): Promise<RemoteFetchResult> {
   try {
     const url = `${SUPABASE_URL}/storage/v1/object/${SUPABASE_BUCKET}/_db/${colName}.json?t=${Date.now()}&r=${Math.random()
       .toString(36)
@@ -240,21 +526,31 @@ async function downloadRemoteCollectionJson(
 
     if (res.ok) {
       const text = await res.text();
-      if (text && text.trim().length > 0) {
-        const parsed = JSON.parse(text);
-        if (parsed && typeof parsed === 'object') {
-          return parsed;
-        }
+      if (!text || text.trim().length === 0) {
+        return { status: 'ok', data: {} };
       }
-      return {};
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return { status: 'ok', data: parsed };
+      }
+      return { status: 'error' };
     }
 
-    // If the collection file has not been created yet (404 / 400), return empty object without a second network request
-    if (res.status === 404 || res.status === 400) {
-      return {};
+    if (res.status === 404) {
+      return { status: 'not_found', data: {} };
     }
+
+    if (res.status === 400) {
+      const errText = await res.text().catch(() => '');
+      if (isStorageNotFoundMessage(errText)) {
+        return { status: 'not_found', data: {} };
+      }
+      return { status: 'error' };
+    }
+
+    return { status: 'error' };
   } catch {
-    // Fallback to SDK download only if direct fetch had a network exception
+    // Fallback to SDK download if direct fetch threw a network/CORS error
   }
 
   try {
@@ -263,16 +559,100 @@ async function downloadRemoteCollectionJson(
       .download(`_db/${colName}.json`);
     if (!stErr && blob) {
       const text = await blob.text();
+      if (!text || text.trim().length === 0) {
+        return { status: 'ok', data: {} };
+      }
       const parsed = JSON.parse(text);
-      if (parsed && typeof parsed === 'object') {
-        return parsed;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return { status: 'ok', data: parsed };
+      }
+      return { status: 'error' };
+    }
+    if (stErr) {
+      const msg = `${(stErr as any).statusCode || ''} ${(stErr as any).message || ''}`;
+      if (isStorageNotFoundMessage(msg) || (stErr as any).statusCode === '404') {
+        return { status: 'not_found', data: {} };
       }
     }
   } catch {
     // ignore
   }
 
-  return null;
+  return { status: 'error' };
+}
+
+async function downloadRemoteCollectionJson(
+  colName: string,
+  maxAttempts = 3
+): Promise<RemoteFetchResult> {
+  const backoff = [250, 700, 1500];
+  let lastResult: RemoteFetchResult = { status: 'error' };
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const res = await downloadRemoteCollectionJsonOnce(colName);
+    lastResult = res;
+
+    if (res.status === 'ok') {
+      const count = Object.keys(res.data).length;
+      if (count > 0) {
+        lastKnownRemoteDocCount.set(colName, count);
+      }
+      return res;
+    }
+
+    if (res.status === 'not_found') {
+      // Guard against transient 404 glitches on a collection we already know had remote docs
+      const prevKnownCount = lastKnownRemoteDocCount.get(colName) || 0;
+      if (prevKnownCount > 0 && attempt < maxAttempts - 1) {
+        await sleep(backoff[attempt] || 500);
+        continue;
+      }
+      if (prevKnownCount > 0) {
+        return { status: 'error' };
+      }
+      return res;
+    }
+
+    if (attempt < maxAttempts - 1) {
+      await sleep(backoff[attempt] || 500);
+    }
+  }
+
+  return lastResult;
+}
+
+async function uploadStorageJsonVerified(
+  path: string,
+  serializedJson: string,
+  maxAttempts = 4
+): Promise<boolean> {
+  const backoff = [300, 800, 1600, 2600];
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      const blob = new Blob([serializedJson], { type: 'application/json' });
+      const { error } = await supabaseAdmin.storage
+        .from(SUPABASE_BUCKET)
+        .upload(path, blob, {
+          upsert: true,
+          contentType: 'application/json',
+          cacheControl: '0',
+        });
+
+      if (!error) {
+        return true;
+      }
+      console.warn(`Supabase storage upload attempt ${attempt + 1} failed for ${path}:`, error);
+    } catch (err) {
+      console.warn(`Supabase storage upload exception ${attempt + 1} for ${path}:`, err);
+    }
+
+    if (attempt < maxAttempts - 1) {
+      await sleep(backoff[attempt] || 1000);
+    }
+  }
+
+  return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -280,6 +660,16 @@ async function downloadRemoteCollectionJson(
 // ---------------------------------------------------------------------------
 
 let syncChannel: ReturnType<typeof supabase.channel> | null = null;
+
+function pruneOldRecentBroadcasts(colName: string) {
+  const rec = getRecentBroadcastMap(colName);
+  const cutoff = Date.now() - 20000;
+  for (const [docId, entry] of rec.entries()) {
+    if (entry.ts < cutoff) {
+      rec.delete(docId);
+    }
+  }
+}
 
 function initRealtimeSyncChannel() {
   if (typeof window === 'undefined' || syncChannel) return;
@@ -298,17 +688,27 @@ function initRealtimeSyncChannel() {
         if (!colName) return;
 
         const map = getCollectionMapSync(colName);
+        const dirty = getDirtyMap(colName);
+        const deleted = getDeletedMap(colName);
+        const rec = getRecentBroadcastMap(colName);
+        const now = Date.now();
         let changed = false;
 
         if (upserts && typeof upserts === 'object') {
           for (const [docId, docData] of Object.entries(upserts)) {
-            map.set(docId, reviveDates(docData as Record<string, any>));
+            // Never overwrite an in-flight local edit or local deletion!
+            if (dirty.has(docId) || deleted.has(docId)) continue;
+            const revived = reviveDates(docData as Record<string, any>);
+            map.set(docId, revived);
+            rec.set(docId, { type: 'upsert', data: revived, ts: now });
             changed = true;
           }
         }
 
         if (Array.isArray(deletes)) {
           for (const docId of deletes) {
+            if (dirty.has(docId) || deleted.has(docId)) continue;
+            rec.set(docId, { type: 'delete', ts: now });
             if (map.has(docId)) {
               map.delete(docId);
               changed = true;
@@ -419,42 +819,59 @@ export function broadcastAccountTermination(payload: AccountTerminationPayload) 
 // Remote Collection Loading & Live Refresh
 // ---------------------------------------------------------------------------
 
+function applyDirtyOpOntoBase(
+  remoteDoc: Record<string, any> | undefined,
+  op: DirtyOp
+): Record<string, any> {
+  if (op.mode === 'merge' && op.patch && remoteDoc) {
+    return reviveDates({
+      ...reviveDates(remoteDoc),
+      ...op.patch,
+    });
+  }
+  return reviveDates(op.data);
+}
+
+function hasPendingLocalOps(colName: string): boolean {
+  return getDirtyMap(colName).size > 0 || getDeletedMap(colName).size > 0;
+}
+
 export async function refreshCollectionFromRemote(colName: string): Promise<boolean> {
-  // Never overwrite local memory while a local write/delete is scheduled or actively uploading
+  // Never overwrite local memory while any local write/delete is pending, uploading, or inside CDN propagation cooldown
   if (
     pendingPersistTimers.has(colName) ||
     persistingCollections.has(colName) ||
-    Date.now() - (lastLocalMutationAt.get(colName) || 0) < 1500
+    hasPendingLocalOps(colName) ||
+    Date.now() - (lastLocalMutationAt.get(colName) || 0) < 5000 ||
+    Date.now() - (lastSuccessfulPersistAt.get(colName) || 0) < 4000
   ) {
     return false;
   }
+
   try {
-    const parsed = await downloadRemoteCollectionJson(colName);
-    if (!parsed) return false;
+    const res = await downloadRemoteCollectionJson(colName, 1);
+    if (res.status === 'error') return false;
+
+    // Re-check guards after async fetch in case a local write occurred mid-download
     if (
       pendingPersistTimers.has(colName) ||
       persistingCollections.has(colName) ||
-      Date.now() - (lastLocalMutationAt.get(colName) || 0) < 1500
+      hasPendingLocalOps(colName) ||
+      Date.now() - (lastLocalMutationAt.get(colName) || 0) < 5000 ||
+      Date.now() - (lastSuccessfulPersistAt.get(colName) || 0) < 4000
     ) {
       return false;
     }
 
+    syncedFromRemoteCollections.add(colName);
+
     const map = getCollectionMapSync(colName);
-    const dirty = getDirtyMap(colName);
-    const deleted = getDeletedSet(colName);
-
-    // Build merged map: remote truth + any in-flight local dirty/deleted docs
     const nextMap = new Map<string, Record<string, any>>();
-    for (const [docId, docData] of Object.entries(parsed)) {
-      if (!deleted.has(docId)) {
-        nextMap.set(docId, reviveDates(docData as Record<string, any>));
-      }
-    }
-    for (const [docId, docData] of dirty.entries()) {
-      nextMap.set(docId, reviveDates(docData));
+    for (const [docId, docData] of Object.entries(res.data)) {
+      nextMap.set(docId, reviveDates(docData as Record<string, any>));
     }
 
-    // Check if content meaningfully changed compared to current memory map
+    // Compare serialized snapshots before triggering listener re-renders
     const currentSnapshotObj: Record<string, any> = {};
     for (const [k, v] of map.entries()) currentSnapshotObj[k] = serializeDates(v);
     const nextSnapshotObj: Record<string, any> = {};
@@ -480,6 +897,9 @@ export async function refreshCollectionFromRemote(colName: string): Promise<bool
 }
 
 export async function refreshAllCollectionsNow(): Promise<void> {
+  // Always try to flush any unsynced local writes first before polling remote
+  await flushAllPendingPersists().catch(() => {});
+
   const activeCols = new Set<string>([
     ...Array.from(listeners.keys()),
     'users',
@@ -490,36 +910,71 @@ export async function refreshAllCollectionsNow(): Promise<void> {
   );
 }
 
-// Start background sync loop & window focus listeners in browser
+export async function flushAllPendingPersists(): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+  const colsWithPending = new Set<string>();
+  for (const [colName, m] of dirtyDocs.entries()) {
+    if (m.size > 0) colsWithPending.add(colName);
+  }
+  for (const [colName, m] of deletedDocIds.entries()) {
+    if (m.size > 0) colsWithPending.add(colName);
+  }
+
+  if (colsWithPending.size === 0) return;
+
+  await Promise.all(
+    Array.from(colsWithPending).map((colName) => flushCollectionPersist(colName).catch(() => false))
+  );
+}
+
+// Restore any unsaved pending writes from localStorage immediately on module load
 if (typeof window !== 'undefined') {
+  restorePendingOpsFromStorage();
   initRealtimeSyncChannel();
 
-  // Poll active collections every 3 seconds so Mobile & Laptop stay 100% synced even across network switches
+  // Immediately upload any entries that were pending before a page refresh / app restart
+  setTimeout(() => {
+    flushAllPendingPersists().catch(() => {});
+  }, 300);
+
+  // Poll active collections every 4 seconds & auto-retry any pending offline/failed writes
   setInterval(() => {
+    flushAllPendingPersists().catch(() => {});
     if (document.visibilityState === 'visible') {
       refreshAllCollectionsNow().catch(() => {});
     }
-  }, 3000);
+  }, 4000);
 
   window.addEventListener('focus', () => {
+    flushAllPendingPersists().catch(() => {});
     refreshAllCollectionsNow().catch(() => {});
   });
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
+      flushAllPendingPersists().catch(() => {});
       refreshAllCollectionsNow().catch(() => {});
+    } else {
+      flushAllPendingPersists().catch(() => {});
     }
   });
 
   window.addEventListener('online', () => {
-    refreshAllCollectionsNow().catch(() => {});
+    flushAllPendingPersists()
+      .then(() => refreshAllCollectionsNow())
+      .catch(() => {});
+  });
+
+  window.addEventListener('pagehide', () => {
+    flushAllPendingPersists().catch(() => {});
   });
 }
 
 async function ensureCollectionLoaded(colName: string): Promise<Map<string, Record<string, any>>> {
   initRealtimeSyncChannel();
   const map = getCollectionMapSync(colName);
-  if (loadedCollections.has(colName)) {
+  if (syncedFromRemoteCollections.has(colName)) {
     return map;
   }
   if (loadingPromises.has(colName)) {
@@ -528,30 +983,32 @@ async function ensureCollectionLoaded(colName: string): Promise<Map<string, Reco
 
   const promise = (async () => {
     try {
-      // 1. Primary canonical load from Supabase Storage (`_db/${colName}.json`) with cache-busting
-      const parsed = await downloadRemoteCollectionJson(colName);
-      if (parsed && typeof parsed === 'object') {
+      const res = await downloadRemoteCollectionJson(colName, 3);
+      if (res.status === 'ok' || res.status === 'not_found') {
         const dirty = getDirtyMap(colName);
-        const deleted = getDeletedSet(colName);
+        const deleted = getDeletedMap(colName);
 
         map.clear();
-        for (const [docId, docData] of Object.entries(parsed)) {
+        for (const [docId, docData] of Object.entries(res.data)) {
           if (!deleted.has(docId)) {
             map.set(docId, reviveDates(docData as Record<string, any>));
           }
         }
-        for (const [docId, docData] of dirty.entries()) {
-          map.set(docId, reviveDates(docData));
+        for (const [docId, op] of dirty.entries()) {
+          if (!deleted.has(docId)) {
+            map.set(docId, applyDirtyOpOntoBase(res.data[docId], op));
+          }
         }
 
         saveLocalCache(colName, map);
-        loadedCollections.add(colName);
+        syncedFromRemoteCollections.add(colName);
         return map;
       }
+      // On network error: keep localStorage cache intact and do NOT mark syncedFromRemoteCollections
+      // so the next operation / poll retries downloading remote truth!
     } catch (err) {
       console.warn(`Supabase load notice for ${colName}:`, err);
     } finally {
-      loadedCollections.add(colName);
       loadingPromises.delete(colName);
     }
     return map;
@@ -561,155 +1018,220 @@ async function ensureCollectionLoaded(colName: string): Promise<Map<string, Reco
   return promise;
 }
 
-const pendingPersistTimers = new Map<string, any>();
-const persistingCollections = new Set<string>();
-const lastLocalMutationAt = new Map<string, number>();
+// ---------------------------------------------------------------------------
+// Serialized, Verified Per-Collection Persistence Queue
+// ---------------------------------------------------------------------------
 
-function recordLocalMutation(colName: string) {
-  lastLocalMutationAt.set(colName, Date.now());
+function dispatchShopDataChanged(colName: string) {
+  if (typeof window !== 'undefined' && SHOP_DATA_COLLECTIONS.has(colName)) {
+    window.dispatchEvent(
+      new CustomEvent('hisaabflow_shop_data_changed', { detail: { collection: colName } })
+    );
+  }
 }
 
-function schedulePersistCollection(colName: string) {
+async function persistCollectionPassToSupabase(colName: string): Promise<boolean> {
+  const dirty = getDirtyMap(colName);
+  const deleted = getDeletedMap(colName);
+  if (dirty.size === 0 && deleted.size === 0) return true;
+
+  // Snapshot exact pending operations (with their opSeq) being committed in this pass
+  const committedDirty = new Map<string, DirtyOp>(dirty);
+  const committedDeleted = new Map<string, DeletedOp>(deleted);
+  const passTargetVersion = persistDirtyVersion.get(colName) || 0;
+
+  // 1. Fetch latest authoritative remote collection FIRST so we NEVER overwrite changes from other devices/shops
+  const remoteRes = await downloadRemoteCollectionJson(colName, 3);
+  if (remoteRes.status === 'error') {
+    // CRITICAL: Never blindly overwrite remote storage when download failed!
+    // Leave pending ops intact in RAM + localStorage so automatic retry persists them safely once network recovers.
+    console.warn(`Skipping upload for ${colName}: could not fetch latest remote state; queued for retry.`);
+    return false;
+  }
+
+  syncedFromRemoteCollections.add(colName);
+  pruneOldRecentBroadcasts(colName);
+  const recentBroadcast = getRecentBroadcastMap(colName);
+
+  // 2. Build merged authoritative map starting fresh from remote truth + active local mutations
+  //    (Starting from remoteRes.data prevents stale local RAM from resurrecting deleted docs or dropping other shops' docs)
+  const mergedMap = new Map<string, Record<string, any>>();
+
+  for (const [docId, remoteDoc] of Object.entries(remoteRes.data)) {
+    mergedMap.set(docId, reviveDates(remoteDoc as Record<string, any>));
+  }
+
+  // Preserve very recent Realtime broadcast upserts from sibling devices that may still be propagating to Storage
+  for (const [docId, bOp] of recentBroadcast.entries()) {
+    if (bOp.type === 'upsert' && bOp.data && !mergedMap.has(docId) && !committedDeleted.has(docId) && !deleted.has(docId)) {
+      mergedMap.set(docId, reviveDates(bOp.data));
+    }
+  }
+
+  // Apply committed + any newer dirty docs (merging patches onto latest remote doc when mode === 'merge')
+  const affectedEmails = new Set<string>();
+
+  for (const [docId, op] of committedDirty.entries()) {
+    if (deleted.has(docId)) continue;
+    const remoteDoc = remoteRes.data[docId];
+    const finalDoc = applyDirtyOpOntoBase(remoteDoc, op);
+    mergedMap.set(docId, finalDoc);
+    const em = extractEmailFromDoc(finalDoc) || extractEmailFromDoc(remoteDoc);
+    if (em) affectedEmails.add(em);
+  }
+  for (const [docId, op] of dirty.entries()) {
+    if (deleted.has(docId)) continue;
+    const remoteDoc = remoteRes.data[docId];
+    const finalDoc = applyDirtyOpOntoBase(remoteDoc, op);
+    mergedMap.set(docId, finalDoc);
+    const em = extractEmailFromDoc(finalDoc) || extractEmailFromDoc(remoteDoc);
+    if (em) affectedEmails.add(em);
+  }
+
+  // Apply committed + any newer deletions
+  for (const [docId, delOp] of committedDeleted.entries()) {
+    if (dirty.has(docId)) continue;
+    const em = delOp.email || extractEmailFromDoc(remoteRes.data[docId]);
+    if (em) affectedEmails.add(em);
+    mergedMap.delete(docId);
+  }
+  for (const [docId, delOp] of deleted.entries()) {
+    const em = delOp.email || extractEmailFromDoc(remoteRes.data[docId]);
+    if (em) affectedEmails.add(em);
+    mergedMap.delete(docId);
+  }
+
+  // Serialize master payload
+  const plainObj: Record<string, any> = {};
+  for (const [docId, docData] of mergedMap.entries()) {
+    plainObj[docId] = serializeDates(docData);
+  }
+
+  const serializedMaster = JSON.stringify(plainObj, null, 2);
+
+  // 3. Upload merged master collection JSON to Supabase Storage (`_db/{colName}.json`) with strict error verification & retries
+  const uploadOk = await uploadStorageJsonVerified(`_db/${colName}.json`, serializedMaster, 4);
+  if (!uploadOk) {
+    // CRITICAL: Keep dirty/deleted intact in RAM + localStorage so next retry succeeds and poll never reverts!
+    return false;
+  }
+
+  // 4. Upload SUCCEEDED! Update memoryStore, localStorage cache, and clear ONLY the exact opSeqs we committed
+  const map = getCollectionMapSync(colName);
+  map.clear();
+  for (const [docId, docData] of mergedMap.entries()) {
+    map.set(docId, docData);
+  }
+
+  for (const [docId, committedOp] of committedDirty.entries()) {
+    const currentOp = dirty.get(docId);
+    if (currentOp && currentOp.opSeq === committedOp.opSeq) {
+      dirty.delete(docId);
+    }
+  }
+  for (const [docId, committedDel] of committedDeleted.entries()) {
+    const currentDel = deleted.get(docId);
+    if (currentDel && currentDel.opSeq === committedDel.opSeq) {
+      deleted.delete(docId);
+    }
+  }
+
+  savePendingOpsToStorage(colName);
+  saveLocalCache(colName, map);
+  lastKnownRemoteDocCount.set(colName, mergedMap.size);
+  lastRemoteJsonHash.set(colName, JSON.stringify(plainObj));
+  lastSuccessfulPersistAt.set(colName, Date.now());
+  if ((persistSyncedVersion.get(colName) || 0) < passTargetVersion) {
+    persistSyncedVersion.set(colName, passTargetVersion);
+  }
+
+  // Notify local listeners if remote merge brought in sibling-device docs
+  notifyCollectionListeners(colName);
+
+  // Notify all other connected devices that remote storage is updated
+  broadcastCollectionPersisted(colName);
+  dispatchShopDataChanged(colName);
+
+  // 5. Asynchronously mirror ONLY the affected shop email(s) to `shops/{email}/{colName}.json` in the background
+  //    (Never blocks or delays master persistence or uploads unrelated shops!)
+  if (affectedEmails.size > 0) {
+    const emailSnapshots: Array<{ email: string; payload: string }> = [];
+    for (const email of affectedEmails) {
+      const docsForEmail: Record<string, any> = {};
+      for (const [docId, clean] of Object.entries(plainObj)) {
+        if (extractEmailFromDoc(clean) === email) {
+          docsForEmail[docId] = clean;
+        }
+      }
+      emailSnapshots.push({
+        email,
+        payload: JSON.stringify(docsForEmail, null, 2),
+      });
+    }
+
+    // Fire-and-forget secondary per-email backup after master truth is already safely persisted
+    Promise.all(
+      emailSnapshots.map(({ email, payload }) =>
+        uploadStorageJsonVerified(`shops/${email}/${colName}.json`, payload, 2).catch(() => false)
+      )
+    ).catch(() => {});
+  }
+
+  return true;
+}
+
+function startSerializedDrain(colName: string): Promise<boolean> {
+  const existing = persistInFlight.get(colName);
+  if (existing) return existing;
+
+  const runner = (async () => {
+    persistingCollections.add(colName);
+    let succeeded = true;
+    try {
+      let passes = 0;
+      while (passes < 12) {
+        if (!hasPendingLocalOps(colName)) break;
+        passes += 1;
+        const ok = await persistCollectionPassToSupabase(colName);
+        if (!ok) {
+          succeeded = false;
+          break;
+        }
+      }
+    } catch (err) {
+      console.warn(`Supabase persist error for ${colName}:`, err);
+      succeeded = false;
+    } finally {
+      persistingCollections.delete(colName);
+      persistInFlight.delete(colName);
+    }
+    return succeeded;
+  })();
+
+  persistInFlight.set(colName, runner);
+  return runner;
+}
+
+async function flushCollectionPersist(colName: string, targetVersion?: number): Promise<boolean> {
   const map = getCollectionMapSync(colName);
   saveLocalCache(colName, map);
 
-  if (pendingPersistTimers.has(colName)) {
-    clearTimeout(pendingPersistTimers.get(colName));
+  // If browser is offline, data is already safely saved in localStorage pending queue; don't hang UI
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return false;
   }
 
-  const timer = setTimeout(async () => {
-    pendingPersistTimers.delete(colName);
-    await persistCollectionToSupabase(colName, map);
-    if (
-      typeof window !== 'undefined' &&
-      [
-        'mobiles',
-        'sales',
-        'bills',
-        'expenses',
-        'khata',
-        'khataTransactions',
-        'suppliers',
-        'supplierTransactions',
-        'imeiClaims',
-      ].includes(colName)
-    ) {
-      window.dispatchEvent(
-        new CustomEvent('hisaabflow_shop_data_changed', { detail: { collection: colName } })
-      );
+  const neededVer = targetVersion ?? (persistDirtyVersion.get(colName) || 0);
+
+  // Run serialized drain until our targetVersion is synced (or a network error stops the loop for background retry)
+  for (let guard = 0; guard < 4; guard++) {
+    const ok = await startSerializedDrain(colName);
+    if (!ok) return false;
+    if ((persistSyncedVersion.get(colName) || 0) >= neededVer || !hasPendingLocalOps(colName)) {
+      return true;
     }
-  }, 40);
-
-  pendingPersistTimers.set(colName, timer);
-}
-
-async function persistCollectionToSupabase(
-  colName: string,
-  map: Map<string, Record<string, any>>
-) {
-  // Snapshot current dirty & deleted sets that we are committing right now
-  const dirty = getDirtyMap(colName);
-  const deleted = getDeletedSet(colName);
-  const committedDirty = new Map(dirty);
-  const committedDeleted = new Set(deleted);
-
-  persistingCollections.add(colName);
-  try {
-    // 1. Fetch latest remote collection first so we NEVER overwrite changes made on another device!
-    const remoteParsed = await downloadRemoteCollectionJson(colName);
-    if (remoteParsed && typeof remoteParsed === 'object') {
-      // Merge remote docs into our map unless they were modified or deleted locally
-      for (const [docId, remoteDoc] of Object.entries(remoteParsed)) {
-        if (!committedDeleted.has(docId) && !committedDirty.has(docId) && !dirty.has(docId) && !deleted.has(docId)) {
-          map.set(docId, reviveDates(remoteDoc as Record<string, any>));
-        }
-      }
-      // Ensure all committed dirty docs are applied and deleted docs are removed
-      for (const [docId, dirtyDoc] of committedDirty.entries()) {
-        if (!deleted.has(docId)) {
-          map.set(docId, reviveDates(dirtyDoc));
-        }
-      }
-      for (const [docId, dirtyDoc] of dirty.entries()) {
-        if (!deleted.has(docId)) {
-          map.set(docId, reviveDates(dirtyDoc));
-        }
-      }
-      for (const docId of committedDeleted.values()) {
-        if (!dirty.has(docId)) {
-          map.delete(docId);
-        }
-      }
-      for (const docId of deleted.values()) {
-        map.delete(docId);
-      }
-      saveLocalCache(colName, map);
-    }
-
-    const plainObj: Record<string, any> = {};
-    const byEmail: Record<string, Record<string, any>> = {};
-
-    for (const [docId, docData] of map.entries()) {
-      const clean = serializeDates(docData);
-      plainObj[docId] = clean;
-
-      const email = String(
-        clean.userEmail || clean.ownerEmail || clean.email || ''
-      )
-        .toLowerCase()
-        .trim();
-      if (email && email.includes('@')) {
-        if (!byEmail[email]) byEmail[email] = {};
-        byEmail[email][docId] = clean;
-      }
-    }
-
-    // 2. Upload merged master collection JSON to Supabase Storage (`_db/{colName}.json`)
-    const serializedMaster = JSON.stringify(plainObj, null, 2);
-    lastRemoteJsonHash.set(colName, JSON.stringify(plainObj));
-    const jsonBytes = new Blob([serializedMaster], {
-      type: 'application/json',
-    });
-    await supabaseAdmin.storage
-      .from(SUPABASE_BUCKET)
-      .upload(`_db/${colName}.json`, jsonBytes, {
-        upsert: true,
-        contentType: 'application/json',
-        cacheControl: '0',
-      });
-
-    // Clear the dirty/deleted entries ONLY AFTER upload succeeds so a concurrent poll never reverts local state!
-    for (const [docId, committedVal] of committedDirty.entries()) {
-      if (dirty.get(docId) === committedVal) {
-        dirty.delete(docId);
-      }
-    }
-    for (const docId of committedDeleted.values()) {
-      deleted.delete(docId);
-    }
-
-    // Notify all other connected devices that remote storage is updated
-    broadcastCollectionPersisted(colName);
-
-    // 3. Also save per-email readable files in `shops/{email}/{colName}.json`
-    for (const [email, docsForEmail] of Object.entries(byEmail)) {
-      const emailBlob = new Blob([JSON.stringify(docsForEmail, null, 2)], {
-        type: 'application/json',
-      });
-      await supabaseAdmin.storage
-        .from(SUPABASE_BUCKET)
-        .upload(`shops/${email}/${colName}.json`, emailBlob, {
-          upsert: true,
-          contentType: 'application/json',
-          cacheControl: '0',
-        })
-        .catch(() => {});
-    }
-  } catch (err) {
-    console.warn(`Supabase persist notice for ${colName}:`, err);
-  } finally {
-    persistingCollections.delete(colName);
   }
+  return !hasPendingLocalOps(colName);
 }
 
 function notifyCollectionListeners(colName: string) {
@@ -741,21 +1263,30 @@ function applyFieldMutations(
   existing: Record<string, any> | undefined,
   incoming: Record<string, any>,
   merge: boolean
-): Record<string, any> {
+): { full: Record<string, any>; patch: Record<string, any> } {
   const base = merge && existing ? { ...existing } : {};
+  const patch: Record<string, any> = {};
+
   for (const [k, v] of Object.entries(incoming)) {
     if (v && typeof v === 'object' && v.__type === 'serverTimestamp') {
-      base[k] = new Date().toISOString();
+      const ts = new Date().toISOString();
+      base[k] = ts;
+      patch[k] = ts;
     } else if (v && typeof v === 'object' && v.__type === 'increment') {
       const currentVal = Number(base[k]) || 0;
-      base[k] = currentVal + (Number(v.delta) || 0);
+      const nextVal = currentVal + (Number(v.delta) || 0);
+      base[k] = nextVal;
+      patch[k] = nextVal;
     } else if (v instanceof Date) {
-      base[k] = isNaN(v.getTime()) ? new Date().toISOString() : v.toISOString();
+      const iso = isNaN(v.getTime()) ? new Date().toISOString() : v.toISOString();
+      base[k] = iso;
+      patch[k] = iso;
     } else if (v !== undefined) {
       base[k] = v;
+      patch[k] = v;
     }
   }
-  return base;
+  return { full: base, patch };
 }
 
 function createDocSnapshot(id: string, data: Record<string, any> | undefined) {
@@ -911,52 +1442,65 @@ export async function setDoc(
 ) {
   const map = await ensureCollectionLoaded(docRef.collectionName);
   const existing = map.get(docRef.id);
-  const updated = applyFieldMutations(existing, data, Boolean(options?.merge));
-  map.set(docRef.id, updated);
-  markDocDirty(docRef.collectionName, docRef.id, updated);
+  const isMerge = Boolean(options?.merge);
+  const { full, patch } = applyFieldMutations(existing, data, isMerge);
+  map.set(docRef.id, full);
+  const ver = markDocDirty(
+    docRef.collectionName,
+    docRef.id,
+    full,
+    isMerge ? 'merge' : 'set',
+    isMerge ? patch : undefined
+  );
+  saveLocalCache(docRef.collectionName, map);
   notifyCollectionListeners(docRef.collectionName);
-  broadcastDocMutation(docRef.collectionName, { [docRef.id]: updated });
-  schedulePersistCollection(docRef.collectionName);
+  broadcastDocMutation(docRef.collectionName, { [docRef.id]: full });
+  await flushCollectionPersist(docRef.collectionName, ver);
 }
 
 export async function addDoc(colRef: CollectionRef, data: Record<string, any>): Promise<DocRef> {
   const map = await ensureCollectionLoaded(colRef.name);
   const newId = generateId();
-  const updated = applyFieldMutations(undefined, data, false);
-  map.set(newId, updated);
-  markDocDirty(colRef.name, newId, updated);
+  const { full } = applyFieldMutations(undefined, data, false);
+  map.set(newId, full);
+  const ver = markDocDirty(colRef.name, newId, full, 'set');
+  saveLocalCache(colRef.name, map);
   notifyCollectionListeners(colRef.name);
-  broadcastDocMutation(colRef.name, { [newId]: updated });
-  schedulePersistCollection(colRef.name);
+  broadcastDocMutation(colRef.name, { [newId]: full });
+  await flushCollectionPersist(colRef.name, ver);
   return { __type: 'doc', collectionName: colRef.name, id: newId };
 }
 
 export async function updateDoc(docRef: DocRef, data: Record<string, any>) {
   const map = await ensureCollectionLoaded(docRef.collectionName);
   const existing = map.get(docRef.id) || {};
-  const updated = applyFieldMutations(existing, data, true);
-  map.set(docRef.id, updated);
-  markDocDirty(docRef.collectionName, docRef.id, updated);
+  const { full, patch } = applyFieldMutations(existing, data, true);
+  map.set(docRef.id, full);
+  const ver = markDocDirty(docRef.collectionName, docRef.id, full, 'merge', patch);
+  saveLocalCache(docRef.collectionName, map);
   notifyCollectionListeners(docRef.collectionName);
-  broadcastDocMutation(docRef.collectionName, { [docRef.id]: updated });
-  schedulePersistCollection(docRef.collectionName);
+  broadcastDocMutation(docRef.collectionName, { [docRef.id]: full });
+  await flushCollectionPersist(docRef.collectionName, ver);
 }
 
 export async function deleteDoc(docRef: DocRef) {
   const map = await ensureCollectionLoaded(docRef.collectionName);
+  const previous = map.get(docRef.id);
   map.delete(docRef.id);
-  markDocDeleted(docRef.collectionName, docRef.id);
+  const ver = markDocDeleted(docRef.collectionName, docRef.id, previous);
+  saveLocalCache(docRef.collectionName, map);
   notifyCollectionListeners(docRef.collectionName);
   broadcastDocMutation(docRef.collectionName, undefined, [docRef.id]);
-  schedulePersistCollection(docRef.collectionName);
 
   if (pgTableStatus.get(docRef.collectionName) !== false) {
     supabaseAdmin
       .from(docRef.collectionName)
       .delete()
       .eq('id', docRef.id)
-      .then(() => {});
+      .then(() => {}, () => {});
   }
+
+  await flushCollectionPersist(docRef.collectionName, ver);
 }
 
 export function onSnapshot(
@@ -978,7 +1522,6 @@ export function onSnapshot(
     ensureCollectionLoaded(colName)
       .then(() => {
         emit();
-        // Also trigger a fresh remote check so newly mounted listeners always get latest cloud state
         refreshCollectionFromRemote(colName).catch(() => {});
       })
       .catch((err) => onError?.(err));
@@ -1003,7 +1546,6 @@ export function onSnapshot(
   ensureCollectionLoaded(colName)
     .then(() => {
       emit();
-      // Also trigger a fresh remote check so newly mounted listeners always get latest cloud state
       refreshCollectionFromRemote(colName).catch(() => {});
     })
     .catch((err) => onError?.(err));
@@ -1015,7 +1557,7 @@ export function onSnapshot(
 
 export function writeBatch(_db?: any) {
   const ops: Array<() => Promise<void>> = [];
-  const touchedCollections = new Set<string>();
+  const touchedCollections = new Map<string, number>();
   const batchUpserts = new Map<string, Record<string, Record<string, any>>>();
   const batchDeletes = new Map<string, string[]>();
 
@@ -1024,36 +1566,44 @@ export function writeBatch(_db?: any) {
       ops.push(async () => {
         const map = await ensureCollectionLoaded(docRef.collectionName);
         const existing = map.get(docRef.id);
-        const updated = applyFieldMutations(existing, data, Boolean(options?.merge));
-        map.set(docRef.id, updated);
-        markDocDirty(docRef.collectionName, docRef.id, updated);
-        touchedCollections.add(docRef.collectionName);
+        const isMerge = Boolean(options?.merge);
+        const { full, patch } = applyFieldMutations(existing, data, isMerge);
+        map.set(docRef.id, full);
+        const ver = markDocDirty(
+          docRef.collectionName,
+          docRef.id,
+          full,
+          isMerge ? 'merge' : 'set',
+          isMerge ? patch : undefined
+        );
+        touchedCollections.set(docRef.collectionName, ver);
         if (!batchUpserts.has(docRef.collectionName)) {
           batchUpserts.set(docRef.collectionName, {});
         }
-        batchUpserts.get(docRef.collectionName)![docRef.id] = updated;
+        batchUpserts.get(docRef.collectionName)![docRef.id] = full;
       });
     },
     update(docRef: DocRef, data: Record<string, any>) {
       ops.push(async () => {
         const map = await ensureCollectionLoaded(docRef.collectionName);
         const existing = map.get(docRef.id) || {};
-        const updated = applyFieldMutations(existing, data, true);
-        map.set(docRef.id, updated);
-        markDocDirty(docRef.collectionName, docRef.id, updated);
-        touchedCollections.add(docRef.collectionName);
+        const { full, patch } = applyFieldMutations(existing, data, true);
+        map.set(docRef.id, full);
+        const ver = markDocDirty(docRef.collectionName, docRef.id, full, 'merge', patch);
+        touchedCollections.set(docRef.collectionName, ver);
         if (!batchUpserts.has(docRef.collectionName)) {
           batchUpserts.set(docRef.collectionName, {});
         }
-        batchUpserts.get(docRef.collectionName)![docRef.id] = updated;
+        batchUpserts.get(docRef.collectionName)![docRef.id] = full;
       });
     },
     delete(docRef: DocRef) {
       ops.push(async () => {
         const map = await ensureCollectionLoaded(docRef.collectionName);
+        const previous = map.get(docRef.id);
         map.delete(docRef.id);
-        markDocDeleted(docRef.collectionName, docRef.id);
-        touchedCollections.add(docRef.collectionName);
+        const ver = markDocDeleted(docRef.collectionName, docRef.id, previous);
+        touchedCollections.set(docRef.collectionName, ver);
         if (!batchDeletes.has(docRef.collectionName)) {
           batchDeletes.set(docRef.collectionName, []);
         }
@@ -1063,7 +1613,7 @@ export function writeBatch(_db?: any) {
             .from(docRef.collectionName)
             .delete()
             .eq('id', docRef.id)
-            .then(() => {});
+            .then(() => {}, () => {});
         }
       });
     },
@@ -1071,15 +1621,20 @@ export function writeBatch(_db?: any) {
       for (const op of ops) {
         await op();
       }
-      for (const colName of touchedCollections) {
+      for (const colName of touchedCollections.keys()) {
+        saveLocalCache(colName, getCollectionMapSync(colName));
         notifyCollectionListeners(colName);
         broadcastDocMutation(
           colName,
           batchUpserts.get(colName),
           batchDeletes.get(colName)
         );
-        schedulePersistCollection(colName);
       }
+      await Promise.all(
+        Array.from(touchedCollections.entries()).map(([colName, ver]) =>
+          flushCollectionPersist(colName, ver)
+        )
+      );
     },
   };
 }
@@ -1129,6 +1684,7 @@ export async function purgeAllShopDataForAccount(
     try {
       const map = await ensureCollectionLoaded(colName);
       const removedIds: string[] = [];
+      let lastVer = 0;
 
       for (const [docId, docData] of Array.from(map.entries())) {
         const docEmail = String(
@@ -1143,18 +1699,19 @@ export async function purgeAllShopDataForAccount(
 
         if (matchesEmail || matchesUid || matchesShopId) {
           map.delete(docId);
-          markDocDeleted(colName, docId);
+          lastVer = markDocDeleted(colName, docId, docData);
           removedIds.push(docId);
           if (pgTableStatus.get(colName) !== false) {
-            supabaseAdmin.from(colName).delete().eq('id', docId).then(() => {});
+            supabaseAdmin.from(colName).delete().eq('id', docId).then(() => {}, () => {});
           }
         }
       }
 
       if (removedIds.length > 0) {
+        saveLocalCache(colName, map);
         notifyCollectionListeners(colName);
         broadcastDocMutation(colName, undefined, removedIds);
-        schedulePersistCollection(colName);
+        await flushCollectionPersist(colName, lastVer);
       }
     } catch {
       // ignore individual collection errors
@@ -1207,6 +1764,7 @@ export async function purgeShopRecordsOnly(
     try {
       const map = await ensureCollectionLoaded(colName);
       const removedIds: string[] = [];
+      let lastVer = 0;
 
       for (const [docId, docData] of Array.from(map.entries())) {
         const docEmail = String(
@@ -1221,19 +1779,20 @@ export async function purgeShopRecordsOnly(
 
         if (matchesEmail || matchesUid || matchesShopId) {
           map.delete(docId);
-          markDocDeleted(colName, docId);
+          lastVer = markDocDeleted(colName, docId, docData);
           removedIds.push(docId);
           totalDeleted++;
           if (pgTableStatus.get(colName) !== false) {
-            supabaseAdmin.from(colName).delete().eq('id', docId).then(() => {});
+            supabaseAdmin.from(colName).delete().eq('id', docId).then(() => {}, () => {});
           }
         }
       }
 
       if (removedIds.length > 0) {
+        saveLocalCache(colName, map);
         notifyCollectionListeners(colName);
         broadcastDocMutation(colName, undefined, removedIds);
-        schedulePersistCollection(colName);
+        await flushCollectionPersist(colName, lastVer);
       }
     } catch {
       // ignore individual collection errors
@@ -1242,4 +1801,3 @@ export async function purgeShopRecordsOnly(
 
   return totalDeleted;
 }
-

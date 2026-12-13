@@ -14,6 +14,7 @@ import {
   onSnapshot,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { isCollectionSyncedFromRemote } from '../lib/supabaseDb';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -111,6 +112,8 @@ export default function CustomerLedgerPage() {
   const [customer, setCustomer] = useState<any>(null);
   const [transactions, setTransactions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [customerLoaded, setCustomerLoaded] = useState(false);
+  const [txsLoaded, setTxsLoaded] = useState(false);
   const { success, error } = useToast();
   const healingRef = useRef(false);
 
@@ -158,6 +161,9 @@ export default function CustomerLedgerPage() {
   useEffect(() => {
     if (!id || !user || !currentShopId) return;
 
+    setCustomerLoaded(false);
+    setTxsLoaded(false);
+
     const unsubCustomer = onSnapshot(
       doc(db, 'khata', id),
       (snap) => {
@@ -167,6 +173,7 @@ export default function CustomerLedgerPage() {
             setCustomer({ id: snap.id, ...custData });
           }
         }
+        setCustomerLoaded(true);
         setLoading(false);
       },
       () => setLoading(false)
@@ -224,6 +231,7 @@ export default function CustomerLedgerPage() {
         });
 
         setTransactions(txs);
+        setTxsLoaded(true);
         setLoading(false);
       },
       () => setLoading(false)
@@ -238,7 +246,24 @@ export default function CustomerLedgerPage() {
   // Self-heal & recalculate chronological running balances and totalBalance
   // (Ensures if all transactions are deleted, totalBalance becomes 0 automatically)
   useEffect(() => {
-    if (!id || !user || !currentShopId || !customer || loading || healingRef.current) return;
+    if (
+      !id ||
+      !user ||
+      !currentShopId ||
+      !customer ||
+      loading ||
+      !customerLoaded ||
+      !txsLoaded ||
+      healingRef.current
+    ) {
+      return;
+    }
+    if (
+      !isCollectionSyncedFromRemote('khata') ||
+      !isCollectionSyncedFromRemote('khataTransactions')
+    ) {
+      return;
+    }
 
     const healLedgerBalances = async () => {
       try {
@@ -293,7 +318,7 @@ export default function CustomerLedgerPage() {
     };
 
     healLedgerBalances();
-  }, [id, user, currentShopId, customer, transactions, loading]);
+  }, [id, user, currentShopId, customer, transactions, loading, customerLoaded, txsLoaded]);
 
   const recalculateAndSyncLedger = async (updatedList: any[]) => {
     if (!id) return;

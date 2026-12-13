@@ -13,6 +13,7 @@ import {
   onSnapshot,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { isCollectionSyncedFromRemote } from '../lib/supabaseDb';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -128,6 +129,13 @@ export default function SuppliersPage() {
           getDocs(collection(db, 'mobiles')),
           getDocs(collection(db, 'supplierTransactions')),
         ]);
+        if (
+          !isCollectionSyncedFromRemote('suppliers') ||
+          !isCollectionSyncedFromRemote('mobiles') ||
+          !isCollectionSyncedFromRemote('supplierTransactions')
+        ) {
+          return;
+        }
 
         const shopMobiles = mobilesSnap.docs
           .map((d) => ({ id: d.id, ...(d.data() as any) }))

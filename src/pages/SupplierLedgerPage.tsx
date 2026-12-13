@@ -12,6 +12,7 @@ import {
   onSnapshot,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { isCollectionSyncedFromRemote } from '../lib/supabaseDb';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -70,6 +71,9 @@ export default function SupplierLedgerPage() {
   const [transactions, setTransactions] = useState<any[]>([]);
   const [shopMobiles, setShopMobiles] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [supplierLoaded, setSupplierLoaded] = useState(false);
+  const [txsLoaded, setTxsLoaded] = useState(false);
+  const [mobilesLoaded, setMobilesLoaded] = useState(false);
 
   // Add Transaction Modal State ('purchase' increases payable, 'payment' decreases payable)
   const [txModalType, setTxModalType] = useState<'purchase' | 'payment' | null>(null);
@@ -119,6 +123,10 @@ export default function SupplierLedgerPage() {
   useEffect(() => {
     if (!id || !user || !currentShopId) return;
 
+    setSupplierLoaded(false);
+    setTxsLoaded(false);
+    setMobilesLoaded(false);
+
     const unsubSup = onSnapshot(
       doc(db, 'suppliers', id),
       (snap) => {
@@ -128,6 +136,7 @@ export default function SupplierLedgerPage() {
             setSupplier({ id: snap.id, ...data });
           }
         }
+        setSupplierLoaded(true);
         setLoading(false);
       },
       () => setLoading(false)
@@ -171,6 +180,7 @@ export default function SupplierLedgerPage() {
         });
 
         setTransactions(list);
+        setTxsLoaded(true);
         setLoading(false);
       },
       () => setLoading(false)
@@ -183,6 +193,7 @@ export default function SupplierLedgerPage() {
           .map((d) => ({ id: d.id, ...d.data() }))
           .filter((m: any) => isDocForShop(m, currentShopId));
         setShopMobiles(list);
+        setMobilesLoaded(true);
       },
       () => {}
     );
@@ -196,7 +207,26 @@ export default function SupplierLedgerPage() {
 
   // Self-heal missing mobile purchase entries & recalculate chronological balances accurately
   useEffect(() => {
-    if (!id || !user || !currentShopId || !supplier || loading || healingRef.current) return;
+    if (
+      !id ||
+      !user ||
+      !currentShopId ||
+      !supplier ||
+      loading ||
+      !supplierLoaded ||
+      !txsLoaded ||
+      !mobilesLoaded ||
+      healingRef.current
+    ) {
+      return;
+    }
+    if (
+      !isCollectionSyncedFromRemote('suppliers') ||
+      !isCollectionSyncedFromRemote('supplierTransactions') ||
+      !isCollectionSyncedFromRemote('mobiles')
+    ) {
+      return;
+    }
 
     const healLedger = async () => {
       try {
@@ -304,7 +334,18 @@ export default function SupplierLedgerPage() {
     };
 
     healLedger();
-  }, [id, user, currentShopId, supplier, transactions, shopMobiles, loading]);
+  }, [
+    id,
+    user,
+    currentShopId,
+    supplier,
+    transactions,
+    shopMobiles,
+    loading,
+    supplierLoaded,
+    txsLoaded,
+    mobilesLoaded,
+  ]);
 
   const recalculateAndSyncLedger = async (updatedList: any[]) => {
     if (!id) return;
